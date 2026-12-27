@@ -26,6 +26,16 @@ SMS2Email+ is not in an app store yet. It needs Android 10 or later. To build it
 ./gradlew :app:assembleRelease
 ```
 
+## Verify a download
+
+Official SMS2Email+ APKs are signed with this certificate (SHA-256):
+
+```
+FF:E3:2B:AC:D4:A8:6D:E1:41:FC:86:C6:DF:4C:A1:F4:75:8C:3B:BF:06:D8:61:13:E7:35:C2:A3:7D:44:17:01
+```
+
+Check an APK with `apksigner verify --print-certs SMS2Email-Plus-*.apk`. An APK signed with any other certificate is not from this project.
+
 ## Release signing
 
 Release builds are signed only when a keystore is configured outside this repo, in `~/.gradle/gradle.properties` (`sms2emailplus.storeFile`, `sms2emailplus.storePassword`, optional `sms2emailplus.keyAlias`) or the matching `SMS2EMAILPLUS_*` environment variables. APKs are signed with APK Signature Scheme v2 and v3.
