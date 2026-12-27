@@ -30,3 +30,7 @@
 # The OpenPGP API passes its key/result types across processes (AIDL + Parcelable) and
 # OpenKeychain matches them by class name.
 -keep class org.openintents.openpgp.** { *; }
+
+# protobuf-lite finds message fields by their generated names (id_, emails_, ...) through
+# reflection, so R8 must not rename or remove them. Without this the app crashes on start.
+-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }
