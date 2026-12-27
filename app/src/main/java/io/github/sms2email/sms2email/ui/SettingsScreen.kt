@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -44,7 +45,7 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -261,8 +262,10 @@ private fun HomePage(
     Column(
         modifier =
             Modifier.fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
     ) {
@@ -424,8 +427,7 @@ private fun AddForwardFlow(
   val scope = rememberCoroutineScope()
   var step by rememberSaveable { mutableStateOf(1) }
   var senderChoice by rememberSaveable { mutableStateOf(senders.firstOrNull()?.key ?: NEW_ACCOUNT) }
-  // New account form.
-  var provider by rememberSaveable { mutableStateOf(EmailProvider.GMAIL) }
+  // New account form. The provider follows from the address.
   var address by rememberSaveable { mutableStateOf("") }
   var password by rememberSaveable { mutableStateOf("") }
   var host by rememberSaveable { mutableStateOf("") }
@@ -437,12 +439,14 @@ private fun AddForwardFlow(
   var otherAddress by rememberSaveable { mutableStateOf("") }
   // Options, kept on a draft so the PGP key choosers can write to it.
   var draft by remember { mutableStateOf(newEmailPreference()) }
+  var testing by remember { mutableStateOf(false) }
 
   fun back() {
     if (step > 1) step -= 1 else onClose()
   }
   BackHandler { back() }
 
+  val provider = EmailProvider.forAddress(address)
   val newAccountValid =
       looksLikeEmail(address) &&
           password.isNotBlank() &&
@@ -497,6 +501,38 @@ private fun AddForwardFlow(
               }
         }
       },
+      secondary =
+          if (step == 3) {
+            {
+              // Lets the user try the forward before saving it.
+              FilledTonalButton(
+                  onClick = {
+                    testing = true
+                    val forward = draft
+                    scope.launch {
+                      val result =
+                          runCatching {
+                            sendEmail(
+                                context, SmsEvent.create("[TEST]", "This is a test SMS."), forward)
+                          }
+                      testing = false
+                      Toast.makeText(
+                              context,
+                              result.fold(
+                                  { "Test sent to ${forward.emailTo}" },
+                                  { "Sending failed: ${it.message ?: it.javaClass.simpleName}" }),
+                              Toast.LENGTH_LONG,
+                          )
+                          .show()
+                    }
+                  },
+                  enabled = !testing && draft.isConfigured(),
+                  modifier = Modifier.fillMaxWidth().height(52.dp),
+              ) {
+                Text(if (testing) "Sending…" else "Send a test SMS")
+              }
+            }
+          } else null,
   ) {
     when (step) {
       1 -> {
@@ -539,7 +575,7 @@ private fun AddForwardFlow(
                       fontWeight = FontWeight.Medium,
                   )
                 },
-                supportingContent = { Text("Gmail, Outlook, Yahoo, iCloud or other") },
+                supportingContent = { Text("Sign in with an email and app password") },
                 trailingContent = {
                   RadioButton(selected = senderChoice == NEW_ACCOUNT, onClick = null)
                 },
@@ -551,7 +587,6 @@ private fun AddForwardFlow(
           NewAccountForm(
               context = context,
               provider = provider,
-              onProvider = { provider = it },
               address = address,
               onAddress = { address = it },
               password = password,
@@ -613,12 +648,10 @@ private fun AddForwardFlow(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NewAccountForm(
     context: Context,
     provider: EmailProvider,
-    onProvider: (EmailProvider) -> Unit,
     address: String,
     onAddress: (String) -> Unit,
     password: String,
@@ -632,55 +665,38 @@ private fun NewAccountForm(
     username: String,
     onUsername: (String) -> Unit,
 ) {
+  var showGenerate by rememberSaveable { mutableStateOf(false) }
+  val known = provider != EmailProvider.OTHER
+  val typedDomain = address.contains('@') && address.substringAfterLast('@').contains('.')
   SectionHeader("New account")
   SectionCard {
     Column(
         modifier = Modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        EmailProvider.entries.take(3).forEach { option ->
-          FilterChip(
-              selected = provider == option,
-              onClick = { onProvider(option) },
-              label = { Text(option.label) },
-          )
-        }
-      }
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        EmailProvider.entries.drop(3).forEach { option ->
-          FilterChip(
-              selected = provider == option,
-              onClick = { onProvider(option) },
-              label = { Text(option.label) },
-          )
-        }
-      }
       OutlinedTextField(
           value = address,
           onValueChange = onAddress,
           label = { Text("Email address") },
+          supportingText =
+              if (known) {
+                { Text("${provider.label} · server settings are filled in for you") }
+              } else null,
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
           modifier = Modifier.fillMaxWidth(),
       )
-      PasswordField(
-          value = password,
-          onValueChange = onPassword,
-          label = if (provider == EmailProvider.OTHER) "Password" else "App password",
-      )
-      provider.appPasswordHelp?.let { url ->
-        Text(
-            text = "What’s an app password?",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier =
-                Modifier.clickable {
-                  context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                },
-        )
+      PasswordField(value = password, onValueChange = onPassword, label = "App password")
+      OutlinedButton(onClick = { showGenerate = true }, modifier = Modifier.fillMaxWidth()) {
+        Text("Generate app password")
       }
-      if (provider == EmailProvider.OTHER) {
+      if (!known && typedDomain) {
+        Text(
+            "Enter your provider’s SMTP settings.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
         OutlinedTextField(
             value = host,
             onValueChange = onHost,
@@ -715,6 +731,62 @@ private fun NewAccountForm(
       }
     }
   }
+  if (showGenerate) GenerateAppPasswordDialog(context, provider) { showGenerate = false }
+}
+
+/** Points the user at their provider's page for creating an app password. */
+@Composable
+private fun GenerateAppPasswordDialog(
+    context: Context,
+    detected: EmailProvider,
+    onDismiss: () -> Unit,
+) {
+  val names =
+      mapOf(
+          EmailProvider.GMAIL to "Google (Gmail)",
+          EmailProvider.OUTLOOK to "Microsoft (Outlook, Hotmail)",
+          EmailProvider.YAHOO to "Yahoo",
+          EmailProvider.ICLOUD to "Apple (iCloud)",
+      )
+  val order = names.keys.sortedBy { if (it == detected) 0 else 1 }
+  AlertDialog(
+      onDismissRequest = onDismiss,
+      title = { Text("Generate an app password") },
+      text = {
+        Column {
+          Text(
+              "Your email provider creates it. Open its page, create an app password named " +
+                  "“SMS2Email+”, then paste it here.",
+              style = MaterialTheme.typography.bodyMedium,
+          )
+          Spacer(Modifier.height(8.dp))
+          order.forEach { option ->
+            ListItem(
+                modifier =
+                    Modifier.clickable {
+                      context.startActivity(
+                          Intent(Intent.ACTION_VIEW, Uri.parse(option.appPasswordHelp)))
+                      onDismiss()
+                    },
+                colors = transparentListItem(),
+                headlineContent = { Text(names.getValue(option)) },
+                supportingContent =
+                    if (option == detected) {
+                      { Text("Your provider") }
+                    } else null,
+                trailingContent = { Chevron() },
+            )
+          }
+          Text(
+              "Another provider? Look for “app passwords” in its security settings.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(top = 8.dp),
+          )
+        }
+      },
+      confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+  )
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -803,8 +875,10 @@ private fun ForwardPage(
     Column(
         modifier =
             Modifier.fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
     ) {
@@ -1072,8 +1146,10 @@ private fun SenderPage(
     Column(
         modifier =
             Modifier.fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
     ) {
@@ -1453,6 +1529,7 @@ private fun JourneyScaffold(
     primaryLabel: String,
     primaryEnabled: Boolean,
     onPrimary: () -> Unit,
+    secondary: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
   Scaffold(
@@ -1483,12 +1560,15 @@ private fun JourneyScaffold(
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)) {
-              Button(
-                  onClick = onPrimary,
-                  enabled = primaryEnabled,
-                  modifier = Modifier.fillMaxWidth().height(52.dp),
-              ) {
-                Text(primaryLabel)
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                secondary?.invoke()
+                Button(
+                    onClick = onPrimary,
+                    enabled = primaryEnabled,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) {
+                  Text(primaryLabel)
+                }
               }
             }
       },
@@ -1497,8 +1577,10 @@ private fun JourneyScaffold(
     Column(
         modifier =
             Modifier.fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
         content = content,

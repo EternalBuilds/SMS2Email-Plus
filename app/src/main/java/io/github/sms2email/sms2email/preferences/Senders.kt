@@ -46,6 +46,23 @@ enum class EmailProvider(
   OTHER("Other", "", 587, SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_STARTTLS, null);
 
   companion object {
+    private val domains =
+        mapOf(
+            GMAIL to listOf("gmail.com", "googlemail.com"),
+            OUTLOOK to listOf("outlook.com", "hotmail.com", "live.com", "msn.com"),
+            YAHOO to listOf("yahoo.com", "ymail.com", "rocketmail.com"),
+            ICLOUD to listOf("icloud.com", "me.com", "mac.com"),
+        )
+
+    /** The provider for an email address, from its domain; [OTHER] when it is not known. */
+    fun forAddress(address: String): EmailProvider {
+      val domain = address.trim().substringAfterLast('@', "").lowercase()
+      if (domain.isEmpty()) return OTHER
+      // Yahoo uses country domains too, for example yahoo.co.in or yahoo.fr.
+      if (domain.startsWith("yahoo.")) return YAHOO
+      return domains.entries.firstOrNull { (_, list) -> domain in list }?.key ?: OTHER
+    }
+
     fun forHost(host: String): EmailProvider =
         entries.firstOrNull { it != OTHER && it.host.equals(host.trim(), ignoreCase = true) }
             ?: OTHER

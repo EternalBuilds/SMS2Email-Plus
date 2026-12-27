@@ -81,6 +81,16 @@ class SendersTest {
   }
 
   @Test
+  fun providerIsRecognisedFromTheAddress() {
+    assertEquals(EmailProvider.GMAIL, EmailProvider.forAddress("Me@GMail.com"))
+    assertEquals(EmailProvider.OUTLOOK, EmailProvider.forAddress("a@hotmail.com"))
+    assertEquals(EmailProvider.YAHOO, EmailProvider.forAddress("a@yahoo.co.in"))
+    assertEquals(EmailProvider.ICLOUD, EmailProvider.forAddress("a@me.com"))
+    assertEquals(EmailProvider.OTHER, EmailProvider.forAddress("a@company.example"))
+    assertEquals(EmailProvider.OTHER, EmailProvider.forAddress("not-an-address"))
+  }
+
+  @Test
   fun emailAddressShapeCheck() {
     assertTrue(looksLikeEmail("a@b.co"))
     assertTrue(looksLikeEmail(" family@outlook.com "))
