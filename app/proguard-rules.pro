@@ -22,6 +22,10 @@
 
 # JavaMail discovers the SMTP transport by class name.
 -keep class com.sun.mail.smtp.** { *; }
+# MIME content handlers (text/plain, multipart/*) are looked up by name from mailcap files.
+-keep class com.sun.mail.handlers.** { *; }
+-keep class javax.activation.** { *; }
+-keep class myjava.awt.datatransfer.** { *; }
 
 # The OpenPGP API passes its key/result types across processes (AIDL + Parcelable) and
 # OpenKeychain matches them by class name.

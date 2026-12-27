@@ -7,7 +7,11 @@
 > - **OpenPGP sign and encrypt** of forwarded email through any OpenPGP app on the phone, such as OpenKeychain ([details below](#openpgp-encryption)).
 > - **Nothing leaks in the subject:** with encryption on, the subject is just `SMS`; sender, time, SIM and text are only in the encrypted part.
 > - **Fails closed:** if encryption fails, the email is not sent.
-> - **Smaller app:** Matrix support is removed, which cuts the APK from about 43 MB to about 15 MB.
+> - **Smaller app:** Matrix support is removed and code shrinking is on, so the APK is about 3 MB instead of about 43 MB.
+> - **Verification codes without delay on Android 17:** pair any Bluetooth device as a companion device in the app (from upstream).
+> - **Private lock screen:** forwarding notifications show the sender and text only when the phone is unlocked.
+>
+> SMS2Email+ needs Android 10 or later. It is based on SMS2Email 1.4.6.
 >
 > SMS2Email+ has its own app ID (`io.github.sms2emailplus`), so it installs next to the original app. It does not take over the original app's settings.
 

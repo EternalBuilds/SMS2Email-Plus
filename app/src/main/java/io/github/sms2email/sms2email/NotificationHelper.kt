@@ -61,6 +61,14 @@ internal fun notify(
   runCatching {
     createNotificationChannel(context)
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    // The full text can contain the sender and the SMS itself (often a verification code), so
+    // the lock screen only shows a generic version.
+    val lockScreenVersion =
+        NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
+            .setContentTitle("SMS2Email+")
+            .setContentText("Unlock to see details.")
+            .setSmallIcon(icon)
+            .build()
     manager.notify(
         id,
         NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
@@ -68,6 +76,8 @@ internal fun notify(
             .setContentText(text)
             .setSmallIcon(icon)
             .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(lockScreenVersion)
             .apply { contentIntent?.let(::setContentIntent) }
             .build(),
     )
