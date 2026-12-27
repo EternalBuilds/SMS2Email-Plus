@@ -5,6 +5,7 @@ import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
 import androidx.datastore.dataStore
+import com.google.protobuf.ByteString
 import com.google.protobuf.InvalidProtocolBufferException
 import io.github.sms2email.sms2email.EmailPreference as EmailProto
 import io.github.sms2email.sms2email.InputPreference as InputProto
@@ -43,7 +44,12 @@ private val Context.preferencesDataStore: DataStore<Preferences> by
         fileName = "preferences.pb",
         serializer = PreferencesSerializer,
         produceMigrations = { context ->
-          listOf(LegacySmtpPreferencesMigration(context), LegacyPreferencesMigration)
+          listOf(
+              LegacySmtpPreferencesMigration(context),
+              LegacyPreferencesMigration,
+              // Last, so passwords written by the migrations above are encrypted too.
+              EncryptSmtpPasswordsMigration,
+          )
         },
     )
 
@@ -144,7 +150,7 @@ private fun SimInput.toProto() =
         .setEnabled(enabled)
         .build()
 
-private fun EmailProto.toModel() =
+internal fun EmailProto.toModel() =
     EmailPreference(
         id = id,
         enabled = enabled,
@@ -152,7 +158,10 @@ private fun EmailProto.toModel() =
         smtpHost = smtpHost.ifBlank { "smtp.gmail.com" },
         smtpPort = smtpPort.takeIf { it > 0 } ?: 465,
         smtpUser = smtpUser,
-        smtpPassword = smtpPassword,
+        // Older settings may hold a plain text password until EncryptSmtpPasswordsMigration runs.
+        smtpPassword =
+            if (smtpPasswordEncrypted.isEmpty) smtpPassword
+            else decryptPassword(smtpPasswordEncrypted.toByteArray(), id),
         fromEmail = fromEmail,
         encryptionMode = encryptionMode.validEncryption(),
         inputs = inputsList.map { it.toModel() },
@@ -166,7 +175,7 @@ private fun EmailProto.toModel() =
             },
     )
 
-private fun EmailPreference.toProto() =
+internal fun EmailPreference.toProto() =
     EmailProto.newBuilder()
         .setId(id)
         .setEnabled(enabled)
@@ -174,7 +183,7 @@ private fun EmailPreference.toProto() =
         .setSmtpHost(smtpHost)
         .setSmtpPort(smtpPort)
         .setSmtpUser(smtpUser)
-        .setSmtpPassword(smtpPassword)
+        .setSmtpPasswordEncrypted(ByteString.copyFrom(encryptPassword(smtpPassword, id)))
         .setFromEmail(fromEmail)
         .setEncryptionMode(encryptionMode)
         .addAllInputs(inputs.map { it.toProto() })

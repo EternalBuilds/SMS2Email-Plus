@@ -38,6 +38,8 @@ message EmailPreference {
   string smtp_host = 5;
   int32 smtp_port = 6;
   string smtp_user = 7;
+  // Plain text password from older versions. Moved to smtp_password_encrypted on first start and
+  // never written again.
   string smtp_password = 8;
   string from_email = 9;
   SmtpEncryptionMode encryption_mode = 10;
@@ -50,6 +52,9 @@ message EmailPreference {
   // Package name of the OpenPGP app. Empty in settings saved before this field existed, which
   // means OpenKeychain, the only supported app at the time.
   string pgp_provider = 15;
+  // SMTP password, AES-256-GCM encrypted with a key held in the Android Keystore
+  // (see SecretCipher.kt).
+  bytes smtp_password_encrypted = 16;
 }
 
 message MatrixPreference {
