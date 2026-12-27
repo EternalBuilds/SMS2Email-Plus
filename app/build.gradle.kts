@@ -37,8 +37,40 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  // Release signing. The keystore and its passwords never live in this repo: set them in
+  // ~/.gradle/gradle.properties or as environment variables (see README, "Release signing").
+  // Without them, release builds are unsigned.
+  val releaseStoreFile =
+      providers.gradleProperty("sms2emailplus.storeFile")
+          .orElse(providers.environmentVariable("SMS2EMAILPLUS_STORE_FILE"))
+          .orNull
+  signingConfigs {
+    if (releaseStoreFile != null) {
+      create("release") {
+        storeFile = file(releaseStoreFile)
+        storePassword =
+            providers.gradleProperty("sms2emailplus.storePassword")
+                .orElse(providers.environmentVariable("SMS2EMAILPLUS_STORE_PASSWORD"))
+                .get()
+        keyAlias =
+            providers.gradleProperty("sms2emailplus.keyAlias")
+                .orElse(providers.environmentVariable("SMS2EMAILPLUS_KEY_ALIAS"))
+                .orElse("sms2emailplus")
+                .get()
+        // PKCS12 keystores use one password for the store and the key.
+        keyPassword = storePassword
+        // v1 (JAR) signing is only needed below Android 7; v2 signs the whole APK and v3
+        // allows rotating the signing key later.
+        enableV1Signing = false
+        enableV2Signing = true
+        enableV3Signing = true
+      }
+    }
+  }
+
   buildTypes {
     release {
+      if (releaseStoreFile != null) signingConfig = signingConfigs.getByName("release")
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(
