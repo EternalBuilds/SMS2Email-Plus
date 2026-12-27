@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.core.content.ContextCompat
 import io.github.sms2email.sms2email.ui.SettingsScreen
 import io.github.sms2email.sms2email.ui.theme.SMS2EmailTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,7 +107,7 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun hasPermission(permission: String): Boolean =
-      ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+      checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
   private fun hasNotificationPermission(): Boolean =
       Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

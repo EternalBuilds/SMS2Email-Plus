@@ -26,7 +26,8 @@ android {
   defaultConfig {
     // Own ID so SMS2Email+ installs next to the original SMS2Email app.
     applicationId = "io.github.sms2emailplus"
-    minSdk = 23
+    // Android 10+: APK Signature Scheme v3 (signing key rotation) and TLS 1.3 by default.
+    minSdk = 29
     targetSdk = 37
     versionCode = 54
     versionName = "1.2.0-plus.1"
@@ -67,6 +68,9 @@ android {
   testOptions { unitTests { isIncludeAndroidResources = true } }
 
   packaging {
+    // With minSdk 28+ the build stores dex files uncompressed by default, which nearly triples
+    // the APK. The APK is downloaded directly (not through Play), so keep them compressed.
+    dex { useLegacyPackaging = true }
     resources {
       excludes += "META-INF/LICENSE.md"
       excludes += "META-INF/NOTICE.md"

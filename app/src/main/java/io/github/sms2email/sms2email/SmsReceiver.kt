@@ -3,7 +3,6 @@ package io.github.sms2email.sms2email
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.provider.Telephony
 import android.telephony.SmsMessage
 import android.telephony.SubscriptionManager
@@ -65,12 +64,7 @@ private fun slotIndex(
   if (fromIntent != null) return fromIntent
 
   val fromSubscription =
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            subscriptionId?.let { SubscriptionManager.getSlotIndex(it) }
-          } else {
-            null
-          }
-          ?.takeIf { it != INVALID_ID }
+      subscriptionId?.let { SubscriptionManager.getSlotIndex(it) }?.takeIf { it != INVALID_ID }
   if (fromSubscription != null) return fromSubscription
 
   return io.github.sms2email.sms2email.preferences

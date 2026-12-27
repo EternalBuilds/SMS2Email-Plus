@@ -4,10 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.telephony.SubscriptionManager
-import androidx.core.content.ContextCompat
 
 fun activeSimCards(context: Context): List<AvailableSim> {
-  if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) !=
+  if (context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) !=
       PackageManager.PERMISSION_GRANTED) {
     return emptyList()
   }
