@@ -36,7 +36,7 @@ android {
 
   buildTypes {
     release {
-      // Matrix SDK 1.6.62's reflective Moshi adapters fail under R8.
+      // Code shrinking stays off as upstream; it has not been tested with R8.
       isMinifyEnabled = false
       isShrinkResources = false
       proguardFiles(
@@ -99,7 +99,6 @@ dependencies {
   implementation(libs.android.mail)
   implementation(libs.android.activation)
   implementation(libs.openpgp.api)
-  implementation(libs.matrix.android.sdk)
   implementation(libs.aboutlibraries.core)
   implementation(libs.aboutlibraries.compose.m3)
   implementation(libs.androidx.compose.material.icons.extended)

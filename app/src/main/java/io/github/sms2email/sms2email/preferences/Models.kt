@@ -5,8 +5,6 @@ import io.github.sms2email.sms2email.SmtpEncryptionMode
 
 fun newEmailPreference() = EmailPreference(newId(), true)
 
-fun newMatrixPreference() = MatrixPreference(newId(), true)
-
 private fun newId() = java.util.UUID.randomUUID().toString()
 
 data class SimInput(
@@ -50,32 +48,8 @@ data class EmailPreference(
       }
 }
 
-data class MatrixRoomOption(
-    val id: String,
-    val name: String,
-)
-
-data class MatrixPreference(
-    val id: String,
-    val enabled: Boolean,
-    val homeserver: String = "https://matrix.org",
-    val user: String = "",
-    val accessToken: String = "",
-    val roomId: String = "",
-    val deviceId: String = "",
-    val inputs: List<SimInput> = emptyList(),
-) {
-  fun isConfigured() =
-      homeserver.startsWith("https://") &&
-          user.isNotBlank() &&
-          accessToken.isNotBlank() &&
-          roomId.isNotBlank() &&
-          deviceId.isNotBlank()
-}
-
 data class AppConfig(
     val emails: List<EmailPreference> = emptyList(),
-    val matrix: List<MatrixPreference> = emptyList(),
 )
 
 data class AvailableSim(

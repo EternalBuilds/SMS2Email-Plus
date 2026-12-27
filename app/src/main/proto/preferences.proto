@@ -19,6 +19,7 @@ enum PgpMode {
 
 message Preferences {
   repeated EmailPreference emails = 3;
+  // Unused since Matrix support was removed; kept so settings from older versions still parse.
   repeated MatrixPreference matrices = 4;
 }
 

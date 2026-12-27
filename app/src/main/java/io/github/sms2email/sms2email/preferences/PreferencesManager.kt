@@ -8,7 +8,6 @@ import androidx.datastore.dataStore
 import com.google.protobuf.InvalidProtocolBufferException
 import io.github.sms2email.sms2email.EmailPreference as EmailProto
 import io.github.sms2email.sms2email.InputPreference as InputProto
-import io.github.sms2email.sms2email.MatrixPreference as MatrixProto
 import io.github.sms2email.sms2email.PgpMode
 import io.github.sms2email.sms2email.Preferences
 import io.github.sms2email.sms2email.SmtpEncryptionMode
@@ -31,19 +30,13 @@ internal val initialPreferences =
                 .setSmtpPort(465)
                 .setEncryptionMode(SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_SMTPS)
                 .build())
-        .addMatrices(
-            MatrixProto.newBuilder()
-                .setId(DEFAULT_MATRIX_ID)
-                .setEnabled(true)
-                .setHomeserver("https://matrix.org")
-                .build())
         .build()
 
 internal fun Preferences.isInitialPreferences() =
     emailsCount == 1 &&
-        matricesCount == 1 &&
         emailsList.single().id == DEFAULT_EMAIL_ID &&
-        matricesList.single().id == DEFAULT_MATRIX_ID
+        // Matrix-enabled versions also created a default Matrix entry.
+        matricesList.all { it.id == DEFAULT_MATRIX_ID }
 
 private val Context.preferencesDataStore: DataStore<Preferences> by
     dataStore(
@@ -71,7 +64,6 @@ fun configFlow(context: Context): Flow<AppConfig> =
     context.preferencesDataStore.data.map { prefs ->
       AppConfig(
           emails = prefs.emailsList.map { it.toModel() },
-          matrix = prefs.matricesList.map { it.toModel() },
       )
     }
 
@@ -84,21 +76,7 @@ suspend fun syncInputs(context: Context, available: List<AvailableSim>) {
         prefs.emailsList.map { email ->
           email.toBuilder().clearInputs().addAllInputs(email.inputsList.syncWith(available)).build()
         }
-    val matrices =
-        prefs.matricesList.map { matrix ->
-          matrix
-              .toBuilder()
-              .clearInputs()
-              .addAllInputs(matrix.inputsList.syncWith(available))
-              .build()
-        }
-    prefs
-        .toBuilder()
-        .clearEmails()
-        .addAllEmails(emails)
-        .clearMatrices()
-        .addAllMatrices(matrices)
-        .build()
+    prefs.toBuilder().clearEmails().addAllEmails(emails).build()
   }
 }
 
@@ -124,31 +102,6 @@ suspend fun removeEmail(context: Context, id: String) =
       it.toBuilder()
           .clearEmails()
           .addAllEmails(it.emailsList.filter { email -> email.id != id })
-          .build()
-    }
-
-suspend fun updateMatrix(
-    context: Context,
-    id: String,
-    update: (MatrixPreference) -> MatrixPreference,
-) =
-    update(context) { prefs ->
-      val matrices =
-          prefs.matricesList.map { old ->
-            val matrix = old.toModel()
-            if (matrix.id == id) update(matrix).toProto() else old
-          }
-      prefs.toBuilder().clearMatrices().addAllMatrices(matrices).build()
-    }
-
-suspend fun addMatrix(context: Context, matrix: MatrixPreference) =
-    update(context) { it.toBuilder().addMatrices(matrix.toProto()).build() }
-
-suspend fun removeMatrix(context: Context, id: String) =
-    update(context) {
-      it.toBuilder()
-          .clearMatrices()
-          .addAllMatrices(it.matricesList.filter { matrix -> matrix.id != id })
           .build()
     }
 
@@ -229,30 +182,6 @@ private fun EmailPreference.toProto() =
         .addAllPgpKeyIds(pgpKeyIds)
         .setPgpSignKeyId(pgpSignKeyId)
         .setPgpProvider(pgpProvider)
-        .build()
-
-private fun MatrixProto.toModel() =
-    MatrixPreference(
-        id = id,
-        enabled = enabled,
-        homeserver = homeserver.ifBlank { "https://matrix.org" },
-        user = user,
-        accessToken = accessToken,
-        roomId = roomId,
-        deviceId = deviceId,
-        inputs = inputsList.map { it.toModel() },
-    )
-
-private fun MatrixPreference.toProto() =
-    MatrixProto.newBuilder()
-        .setId(id)
-        .setEnabled(enabled)
-        .setHomeserver(homeserver)
-        .setUser(user)
-        .setAccessToken(accessToken)
-        .setRoomId(roomId)
-        .setDeviceId(deviceId)
-        .addAllInputs(inputs.map { it.toProto() })
         .build()
 
 private fun SmtpEncryptionMode.validEncryption() =

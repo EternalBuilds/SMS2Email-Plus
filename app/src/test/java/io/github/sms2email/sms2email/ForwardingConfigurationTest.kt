@@ -2,7 +2,6 @@ package io.github.sms2email.sms2email
 
 import io.github.sms2email.sms2email.preferences.EmailPreference
 import io.github.sms2email.sms2email.preferences.LegacyPreferencesMigration
-import io.github.sms2email.sms2email.preferences.MatrixPreference
 import io.github.sms2email.sms2email.preferences.PreferencesSerializer
 import io.github.sms2email.sms2email.preferences.SimInput
 import io.github.sms2email.sms2email.preferences.legacySmtpEmail
@@ -16,13 +15,12 @@ import org.junit.Test
 
 class ForwardingConfigurationTest {
   @Test
-  fun freshInstallationStartsWithOneEmailAndOneMatrixOutput() {
+  fun freshInstallationStartsWithOneEmailOutput() {
     val defaults = PreferencesSerializer.defaultValue
 
     assertEquals(1, defaults.emailsCount)
-    assertEquals(1, defaults.matricesCount)
+    assertEquals(0, defaults.matricesCount)
     assertEquals("default-smtp", defaults.emailsList.single().id)
-    assertEquals("default-matrix", defaults.matricesList.single().id)
   }
 
   @Test
@@ -38,13 +36,13 @@ class ForwardingConfigurationTest {
                 enabled = false,
             ),
         )
-    val matrixInputs =
+    val secondSimInputs =
         listOf(SimInput("sim-2", slotIndex = 1, subscriptionId = 42, label = "SIM 2"))
 
     assertTrue(acceptsInput(emailInputs, SmsEvent.create("+1", "one", slotIndex = 0)))
     assertFalse(acceptsInput(emailInputs, SmsEvent.create("+1", "two", slotIndex = 1)))
-    assertTrue(acceptsInput(matrixInputs, SmsEvent.create("+1", "two", subscriptionId = 42)))
-    assertFalse(acceptsInput(matrixInputs, SmsEvent.create("+1", "one", subscriptionId = 41)))
+    assertTrue(acceptsInput(secondSimInputs, SmsEvent.create("+1", "two", subscriptionId = 42)))
+    assertFalse(acceptsInput(secondSimInputs, SmsEvent.create("+1", "one", subscriptionId = 41)))
     assertFalse(acceptsInput(emailInputs, SmsEvent.create("+1", "unknown")))
   }
 
@@ -124,6 +122,5 @@ class ForwardingConfigurationTest {
   @Test
   fun sendersHaveSeparatePreferenceTypes() {
     assertTrue(EmailPreference("email", true).isConfigured().not())
-    assertTrue(MatrixPreference("matrix", true).isConfigured().not())
   }
 }

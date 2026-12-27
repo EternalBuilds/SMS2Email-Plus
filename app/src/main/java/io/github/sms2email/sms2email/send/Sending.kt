@@ -16,7 +16,7 @@ suspend fun sendSms(
   val appContext = context.applicationContext
   val config = getConfig(appContext)
   val configuredOutputs =
-      config.emails.count { it.isConfigured() } + config.matrix.count { it.isConfigured() }
+      config.emails.count { it.isConfigured() }
 
   val jobs =
       buildList<suspend () -> Boolean> {
@@ -29,19 +29,6 @@ suspend fun sendSms(
                 runCatching {
                       check(email.isConfigured()) { "Email sender is not configured" }
                       sendEmail(appContext, event, email)
-                    }
-                    .isSuccess
-              }
-            }
-        config.matrix
-            .filter { matrix ->
-              matrix.enabled && (bypassInputFilter || acceptsInput(matrix.inputs, event))
-            }
-            .forEach { matrix ->
-              add {
-                runCatching {
-                      check(matrix.isConfigured()) { "Matrix sender is not configured" }
-                      sendMatrix(appContext, event, matrix)
                     }
                     .isSuccess
               }

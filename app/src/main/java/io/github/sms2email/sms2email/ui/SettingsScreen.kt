@@ -66,20 +66,14 @@ import io.github.sms2email.sms2email.SmtpEncryptionMode
 import io.github.sms2email.sms2email.preferences.AppConfig
 import io.github.sms2email.sms2email.preferences.AvailableSim
 import io.github.sms2email.sms2email.preferences.EmailPreference
-import io.github.sms2email.sms2email.preferences.MatrixPreference
-import io.github.sms2email.sms2email.preferences.MatrixRoomOption
 import io.github.sms2email.sms2email.preferences.SimInput
 import io.github.sms2email.sms2email.preferences.activeSimCards
 import io.github.sms2email.sms2email.preferences.addEmail
-import io.github.sms2email.sms2email.preferences.addMatrix
 import io.github.sms2email.sms2email.preferences.configFlow
 import io.github.sms2email.sms2email.preferences.newEmailPreference
-import io.github.sms2email.sms2email.preferences.newMatrixPreference
 import io.github.sms2email.sms2email.preferences.removeEmail
-import io.github.sms2email.sms2email.preferences.removeMatrix
 import io.github.sms2email.sms2email.preferences.syncInputs
 import io.github.sms2email.sms2email.preferences.updateEmail
-import io.github.sms2email.sms2email.preferences.updateMatrix
 import io.github.sms2email.sms2email.send.ENCRYPTED_SUBJECT
 import io.github.sms2email.sms2email.send.OPENKEYCHAIN_PACKAGE
 import io.github.sms2email.sms2email.send.OpenPgpProvider
@@ -106,10 +100,6 @@ fun SettingsScreen(
     onRequestPhonePermission: () -> Unit,
     isNotificationPermissionGranted: Boolean,
     onRequestNotificationPermission: () -> Unit,
-    matrixRooms: Map<String, List<MatrixRoomOption>> = emptyMap(),
-    loadingMatrix: Set<String> = emptySet(),
-    onConnectMatrix: (MatrixPreference) -> Unit = {},
-    onSelectMatrixRoom: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
   val config by configFlow(context).collectAsState(initial = AppConfig())
@@ -122,7 +112,6 @@ fun SettingsScreen(
   LaunchedEffect(
       availableSims,
       config.emails.map { it.id },
-      config.matrix.map { it.id },
   ) {
     syncInputs(context, availableSims)
   }
@@ -181,20 +170,8 @@ fun SettingsScreen(
         onRemove = { id -> scope.launch { removeEmail(context, id) } },
     )
 
-    MatrixCards(
-        matrix = config.matrix,
-        availableSims = availableSims,
-        rooms = matrixRooms,
-        loadingMatrix = loadingMatrix,
-        onUpdate = { id, update -> scope.launch { updateMatrix(context, id, update) } },
-        onConnect = onConnectMatrix,
-        onSelectRoom = onSelectMatrixRoom,
-        onRemove = { id -> scope.launch { removeMatrix(context, id) } },
-    )
-
     AddOutputMenu(
         onAddEmail = { scope.launch { addEmail(context, newEmailPreference()) } },
-        onAddMatrix = { scope.launch { addMatrix(context, newMatrixPreference()) } },
     )
 
     Button(
@@ -346,46 +323,8 @@ private fun EmailCards(
 }
 
 @Composable
-private fun MatrixCards(
-    matrix: List<MatrixPreference>,
-    availableSims: List<AvailableSim>,
-    rooms: Map<String, List<MatrixRoomOption>>,
-    loadingMatrix: Set<String>,
-    onUpdate: (String, (MatrixPreference) -> MatrixPreference) -> Unit,
-    onConnect: (MatrixPreference) -> Unit,
-    onSelectRoom: (String, String) -> Unit,
-    onRemove: (String) -> Unit,
-) {
-  matrix.forEachIndexed { index, item ->
-    key(item.id) {
-      SenderCard(
-          id = item.id,
-          label = "Matrix ${index + 1}",
-          enabled = item.enabled,
-          incomplete = !item.isConfigured(),
-          onEnabled = { enabled ->
-            onUpdate(item.id) { current -> current.copy(enabled = enabled) }
-          },
-          onRemove = { onRemove(item.id) },
-      ) {
-        MatrixFields(
-            matrix = item,
-            availableSims = availableSims,
-            rooms = rooms[item.id].orEmpty(),
-            loading = item.id in loadingMatrix,
-            onUpdate = onUpdate,
-            onConnect = { onConnect(item) },
-            onSelectRoom = { roomId -> onSelectRoom(item.id, roomId) },
-        )
-      }
-    }
-  }
-}
-
-@Composable
 private fun AddOutputMenu(
     onAddEmail: () -> Unit,
-    onAddMatrix: () -> Unit,
 ) {
   var expanded by rememberSaveable { mutableStateOf(false) }
   Box(modifier = Modifier.fillMaxWidth()) {
@@ -405,13 +344,6 @@ private fun AddOutputMenu(
           onClick = {
             expanded = false
             onAddEmail()
-          },
-      )
-      DropdownMenuItem(
-          text = { Text("Matrix sender") },
-          onClick = {
-            expanded = false
-            onAddMatrix()
           },
       )
     }
@@ -947,105 +879,6 @@ private fun EncryptionMenu(
                 },
             )
           }
-    }
-  }
-}
-
-@Composable
-private fun MatrixFields(
-    matrix: MatrixPreference,
-    availableSims: List<AvailableSim>,
-    rooms: List<MatrixRoomOption>,
-    loading: Boolean,
-    onUpdate: (String, (MatrixPreference) -> MatrixPreference) -> Unit,
-    onConnect: () -> Unit,
-    onSelectRoom: (String) -> Unit,
-) {
-  val homeserver =
-      rememberPreferenceTextState(matrix.homeserver) { value ->
-        onUpdate(matrix.id) { it.copy(homeserver = value) }
-      }
-  OutputSimFields(
-      inputs = matrix.inputs,
-      availableSims = availableSims,
-      onUpdate = { inputs -> onUpdate(matrix.id) { it.copy(inputs = inputs) } },
-  )
-  TextField(homeserver, "Homeserver HTTPS URL") { homeserver.value = it }
-  if (loading) {
-    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-    Text("Loading joined rooms...", style = MaterialTheme.typography.bodySmall)
-  }
-  Button(
-      enabled = !loading,
-      onClick = onConnect,
-      modifier = Modifier.fillMaxWidth(),
-  ) {
-    Text(
-        if (loading) "Loading rooms..."
-        else if (matrix.user.isBlank()) "Sign in with Matrix" else "Reconnect Matrix")
-  }
-  if (matrix.user.isNotBlank()) {
-    Text(
-        text = "Connected as ${matrix.user}",
-        style = MaterialTheme.typography.bodySmall,
-    )
-  }
-  if (rooms.isNotEmpty()) {
-    val selectedRoom = rooms.firstOrNull { it.id == matrix.roomId }
-    SelectionMenu(
-        label = "Room",
-        value = selectedRoom?.name ?: "Select a room",
-        options = rooms,
-        optionLabel = { it.name },
-        onSelect = { onSelectRoom(it.id) },
-    )
-  } else if (matrix.user.isNotBlank()) {
-    Text("No joined rooms found.", style = MaterialTheme.typography.bodySmall)
-  }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun <T> SelectionMenu(
-    label: String,
-    value: String,
-    options: List<T>,
-    optionLabel: (T) -> String,
-    onSelect: (T) -> Unit,
-) {
-  var expanded by rememberSaveable { mutableStateOf(false) }
-  ExposedDropdownMenuBox(
-      expanded = expanded,
-      onExpandedChange = { expanded = !expanded },
-      modifier = Modifier.fillMaxWidth(),
-  ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = {},
-        readOnly = true,
-        singleLine = true,
-        label = { Text(label) },
-        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-        modifier =
-            Modifier.menuAnchor(
-                    type = ExposedDropdownMenuAnchorType.PrimaryNotEditable,
-                    enabled = true,
-                )
-                .fillMaxWidth(),
-    )
-    ExposedDropdownMenu(
-        expanded = expanded,
-        onDismissRequest = { expanded = false },
-    ) {
-      options.forEach { option ->
-        DropdownMenuItem(
-            text = { Text(optionLabel(option)) },
-            onClick = {
-              expanded = false
-              onSelect(option)
-            },
-        )
-      }
     }
   }
 }
