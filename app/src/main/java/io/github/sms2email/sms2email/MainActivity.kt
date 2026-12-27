@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,6 +33,11 @@ class MainActivity : ComponentActivity() {
   private val smsPermissionGranted = MutableStateFlow(false)
   private val phonePermissionGranted = MutableStateFlow(false)
   private val notificationPermissionGranted = MutableStateFlow(false)
+  private val companionDevices = MutableStateFlow<List<String>?>(null)
+  private val companionChooserLauncher =
+      registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        refreshCompanion()
+      }
 
   private val smsPermissionLauncher =
       registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -65,6 +71,7 @@ class MainActivity : ComponentActivity() {
         val smsGranted by smsPermissionGranted.collectAsState()
         val phoneGranted by phonePermissionGranted.collectAsState()
         val notificationsGranted by notificationPermissionGranted.collectAsState()
+        val companions by companionDevices.collectAsState()
         Box(
             modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         ) {
@@ -98,6 +105,12 @@ class MainActivity : ComponentActivity() {
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                   }
                 },
+                companionDevices = companions,
+                onPairCompanion = ::pairCompanion,
+                onRemoveCompanion = {
+                  removeCompanionPairing(this@MainActivity)
+                  refreshCompanion()
+                },
                 modifier = Modifier.fillMaxSize(),
             )
           }
@@ -105,6 +118,24 @@ class MainActivity : ComponentActivity() {
       }
     }
   }
+
+  override fun onResume() {
+    super.onResume()
+    refreshCompanion()
+  }
+
+  private fun refreshCompanion() {
+    notifyIfCompanionLost(this)
+    associatedCompanionDevices(this)?.let { companionDevices.value = it }
+  }
+
+  private fun pairCompanion() =
+      startCompanionPairing(
+          this,
+          launch = { companionChooserLauncher.launch(IntentSenderRequest.Builder(it).build()) },
+          onAssociated = ::refreshCompanion,
+          onFailure = { Toast.makeText(this, it, Toast.LENGTH_LONG).show() },
+      )
 
   private fun hasPermission(permission: String): Boolean =
       checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED

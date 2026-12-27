@@ -2,6 +2,7 @@ package io.github.sms2email.sms2email
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import androidx.core.app.NotificationCompat
 
@@ -27,24 +28,35 @@ fun notifySmsForwarding(
     totalOutputs: Int,
 ) {
   val succeeded = successfulOutputs > 0
+  val noOutputs = totalOutputs == 0
   notify(
       context,
       notificationId(event.id),
-      if (succeeded) "SMS from ${event.sender} transferred ($successfulOutputs/$totalOutputs)"
-      else "SMS forwarding failed",
-      if (succeeded) event.body.take(120)
-      else if (totalOutputs == 0) "No configured output accepts this SMS."
-      else "$successfulOutputs of $totalOutputs configured output(s) succeeded.",
-      if (succeeded) android.R.drawable.ic_dialog_email else android.R.drawable.ic_dialog_alert,
+      when {
+        noOutputs -> "SMS received"
+        succeeded -> "SMS from ${event.sender} transferred ($successfulOutputs/$totalOutputs)"
+        else -> "SMS forwarding failed"
+      },
+      when {
+        noOutputs -> "No enabled configured output accepts this SMS."
+        succeeded -> event.body.take(120)
+        else -> "$successfulOutputs of $totalOutputs active output(s) succeeded."
+      },
+      when {
+        noOutputs -> android.R.drawable.ic_dialog_info
+        succeeded -> android.R.drawable.ic_dialog_email
+        else -> android.R.drawable.ic_dialog_alert
+      },
   )
 }
 
-private fun notify(
+internal fun notify(
     context: Context,
     id: Int,
     title: String,
     text: String,
     icon: Int,
+    contentIntent: PendingIntent? = null,
 ) {
   runCatching {
     createNotificationChannel(context)
@@ -56,6 +68,7 @@ private fun notify(
             .setContentText(text)
             .setSmallIcon(icon)
             .setAutoCancel(true)
+            .apply { contentIntent?.let(::setContentIntent) }
             .build(),
     )
   }

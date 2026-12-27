@@ -15,28 +15,19 @@ suspend fun sendSms(
 ): Int {
   val appContext = context.applicationContext
   val config = getConfig(appContext)
-  val configuredOutputs =
-      config.emails.count { it.isConfigured() }
-
-  val jobs =
-      buildList<suspend () -> Boolean> {
-        config.emails
-            .filter { email ->
-              email.enabled && (bypassInputFilter || acceptsInput(email.inputs, event))
-            }
-            .forEach { email ->
-              add {
-                runCatching {
-                      check(email.isConfigured()) { "Email sender is not configured" }
-                      sendEmail(appContext, event, email)
-                    }
-                    .isSuccess
-              }
-            }
+  // Only outputs that are on, fully set up and accept this SIM count.
+  val emails =
+      config.emails.filter {
+        it.enabled && it.isConfigured() && (bypassInputFilter || acceptsInput(it.inputs, event))
       }
-  val results = coroutineScope { jobs.map { async { it() } }.awaitAll() }
+  val results =
+      coroutineScope {
+        emails
+            .map { email -> async { runCatching { sendEmail(appContext, event, email) }.isSuccess } }
+            .awaitAll()
+      }
   val successful = results.count { it }
-  notifySmsForwarding(appContext, event, successful, configuredOutputs)
+  notifySmsForwarding(appContext, event, successful, emails.size)
   return successful
 }
 

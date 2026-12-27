@@ -29,8 +29,9 @@ android {
     // Android 10+: APK Signature Scheme v3 (signing key rotation) and TLS 1.3 by default.
     minSdk = 29
     targetSdk = 37
-    versionCode = 54
-    versionName = "1.2.0-plus.1"
+    // Upstream versionCode x 100 + fork release, so 6301 = upstream 1.4.6 (63), plus.1.
+    versionCode = 6301
+    versionName = "1.4.6-plus.1"
     base.archivesName = "SMS2Email-Plus-v" + versionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -38,9 +39,8 @@ android {
 
   buildTypes {
     release {
-      // Code shrinking stays off as upstream; it has not been tested with R8.
-      isMinifyEnabled = false
-      isShrinkResources = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(
           getDefaultProguardFile("proguard-android-optimize.txt"),
           "proguard-rules.pro",

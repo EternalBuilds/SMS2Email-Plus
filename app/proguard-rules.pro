@@ -19,3 +19,10 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# JavaMail discovers the SMTP transport by class name.
+-keep class com.sun.mail.smtp.** { *; }
+
+# The OpenPGP API passes its key/result types across processes (AIDL + Parcelable) and
+# OpenKeychain matches them by class name.
+-keep class org.openintents.openpgp.** { *; }
