@@ -206,6 +206,11 @@ private fun EmailProto.toModel() =
         pgpMode = pgpMode.validPgpMode(),
         pgpKeyIds = pgpKeyIdsList.toList(),
         pgpSignKeyId = pgpSignKeyId,
+        // Settings from before the app choice existed were made with OpenKeychain.
+        pgpProvider =
+            pgpProvider.ifBlank {
+              if (pgpMode == PgpMode.PGP_MODE_OFF) "" else LEGACY_OPENPGP_PROVIDER
+            },
     )
 
 private fun EmailPreference.toProto() =
@@ -223,6 +228,7 @@ private fun EmailPreference.toProto() =
         .setPgpMode(pgpMode)
         .addAllPgpKeyIds(pgpKeyIds)
         .setPgpSignKeyId(pgpSignKeyId)
+        .setPgpProvider(pgpProvider)
         .build()
 
 private fun MatrixProto.toModel() =
@@ -253,6 +259,8 @@ private fun SmtpEncryptionMode.validEncryption() =
     takeUnless { it == SmtpEncryptionMode.UNRECOGNIZED }
         ?: SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_SMTPS
 
+private const val LEGACY_OPENPGP_PROVIDER = "org.sufficientlysecure.keychain"
+
 // An unknown mode (written by a newer app version) must not silently turn encryption off.
 private fun PgpMode.validPgpMode() =
-    takeUnless { it == PgpMode.UNRECOGNIZED } ?: PgpMode.PGP_MODE_OPENKEYCHAIN
+    takeUnless { it == PgpMode.UNRECOGNIZED } ?: PgpMode.PGP_MODE_SIGN_AND_ENCRYPT

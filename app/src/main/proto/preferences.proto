@@ -12,8 +12,9 @@ enum SmtpEncryptionMode {
 
 enum PgpMode {
   PGP_MODE_OFF = 0;
-  // Sign with this phone's key and encrypt to the recipient, both through OpenKeychain.
-  PGP_MODE_OPENKEYCHAIN = 1;
+  // Sign with this phone's key and encrypt to the recipient, both through the OpenPGP app in
+  // pgp_provider (OpenKeychain or any other app implementing the OpenPGP API).
+  PGP_MODE_SIGN_AND_ENCRYPT = 1;
 }
 
 message Preferences {
@@ -41,10 +42,13 @@ message EmailPreference {
   SmtpEncryptionMode encryption_mode = 10;
   repeated InputPreference inputs = 11;
   PgpMode pgp_mode = 12;
-  // Recipient key IDs chosen in OpenKeychain.
+  // Recipient key IDs chosen in the OpenPGP app.
   repeated int64 pgp_key_ids = 13;
-  // This phone's signing key ID chosen in OpenKeychain.
+  // This phone's signing key ID chosen in the OpenPGP app.
   int64 pgp_sign_key_id = 14;
+  // Package name of the OpenPGP app. Empty in settings saved before this field existed, which
+  // means OpenKeychain, the only supported app at the time.
+  string pgp_provider = 15;
 }
 
 message MatrixPreference {

@@ -76,6 +76,7 @@ private suspend fun encryptForEmail(
 ): String =
     signAndEncryptInBackground(
         context,
+        email.pgpProvider,
         secretMimeEntity(event, email.inputs),
         email.pgpKeyIds,
         email.pgpSignKeyId,

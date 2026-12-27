@@ -31,6 +31,8 @@ data class EmailPreference(
     val pgpMode: PgpMode = PgpMode.PGP_MODE_OFF,
     val pgpKeyIds: List<Long> = emptyList(),
     val pgpSignKeyId: Long = 0L,
+    /** Package name of the OpenPGP app that holds the keys and does the encryption. */
+    val pgpProvider: String = "",
 ) {
   fun isConfigured() =
       smtpHost.isNotBlank() &&
@@ -44,7 +46,7 @@ data class EmailPreference(
   fun isPgpConfigured() =
       when (pgpMode) {
         PgpMode.PGP_MODE_OFF -> true
-        else -> pgpKeyIds.isNotEmpty() && pgpSignKeyId != 0L
+        else -> pgpProvider.isNotBlank() && pgpKeyIds.isNotEmpty() && pgpSignKeyId != 0L
       }
 }
 

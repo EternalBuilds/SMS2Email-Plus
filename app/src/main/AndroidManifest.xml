@@ -14,9 +14,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Required for email and Matrix requests. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Required to find and bind to OpenKeychain for optional OpenPGP encryption. -->
+    <!-- Required to find and bind to OpenPGP apps (OpenKeychain or any other app implementing
+         the OpenPGP API) for optional OpenPGP encryption. -->
     <queries>
-        <package android:name="org.sufficientlysecure.keychain" />
+        <intent>
+            <action android:name="org.openintents.openpgp.IOpenPgpService2" />
+        </intent>
     </queries>
     <application
         android:name=".CustomApplication"

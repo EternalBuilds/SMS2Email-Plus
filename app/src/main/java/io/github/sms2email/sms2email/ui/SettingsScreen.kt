@@ -82,10 +82,11 @@ import io.github.sms2email.sms2email.preferences.updateEmail
 import io.github.sms2email.sms2email.preferences.updateMatrix
 import io.github.sms2email.sms2email.send.ENCRYPTED_SUBJECT
 import io.github.sms2email.sms2email.send.OPENKEYCHAIN_PACKAGE
-import io.github.sms2email.sms2email.send.OpenKeychainResult
+import io.github.sms2email.sms2email.send.OpenPgpProvider
+import io.github.sms2email.sms2email.send.OpenPgpResult
 import io.github.sms2email.sms2email.send.SmsEvent
 import io.github.sms2email.sms2email.send.formatKeyId
-import io.github.sms2email.sms2email.send.isOpenKeychainInstalled
+import io.github.sms2email.sms2email.send.findOpenPgpProviders
 import io.github.sms2email.sms2email.send.secretMimeEntity
 import io.github.sms2email.sms2email.send.selectRecipientKeys
 import io.github.sms2email.sms2email.send.selectSigningKey
@@ -611,76 +612,86 @@ private fun PgpFields(
     email: EmailPreference,
     onUpdate: (String, (EmailPreference) -> EmailPreference) -> Unit,
 ) {
-  val enabled = email.pgpMode == PgpMode.PGP_MODE_OPENKEYCHAIN
+  val enabled = email.pgpMode == PgpMode.PGP_MODE_SIGN_AND_ENCRYPT
   Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Column(modifier = Modifier.weight(1f)) {
-      Text("Sign and encrypt with OpenKeychain", style = MaterialTheme.typography.bodyLarge)
+      Text("Sign and encrypt with OpenPGP", style = MaterialTheme.typography.bodyLarge)
       Text(
-          "OpenPGP end-to-end encryption, decrypted and verified by Thunderbird",
+          "End-to-end encryption through an OpenPGP app such as OpenKeychain, decrypted and " +
+              "verified by Thunderbird",
           style = MaterialTheme.typography.bodySmall,
       )
     }
     Switch(
         checked = enabled,
         onCheckedChange = { on ->
+          // Like Thunderbird: with exactly one OpenPGP app installed, pick it; otherwise ask.
+          val only = findOpenPgpProviders(context).singleOrNull()?.packageName
           onUpdate(email.id) {
-            it.copy(pgpMode = if (on) PgpMode.PGP_MODE_OPENKEYCHAIN else PgpMode.PGP_MODE_OFF)
+            if (!on) it.copy(pgpMode = PgpMode.PGP_MODE_OFF)
+            else
+                it.copy(
+                    pgpMode = PgpMode.PGP_MODE_SIGN_AND_ENCRYPT,
+                    pgpProvider = it.pgpProvider.ifBlank { only ?: "" },
+                )
           }
         },
     )
   }
-  if (enabled) OpenKeychainFields(context, email, onUpdate)
+  if (enabled) OpenPgpAppFields(context, email, onUpdate)
 }
 
-private enum class OpenKeychainStep {
+private enum class OpenPgpStep {
   RECIPIENT,
   SIGNER,
   CHECK,
 }
 
 @Composable
-private fun OpenKeychainFields(
+private fun OpenPgpAppFields(
     context: Context,
     email: EmailPreference,
     onUpdate: (String, (EmailPreference) -> EmailPreference) -> Unit,
 ) {
   val scope = rememberCoroutineScope()
-  val installed = remember { isOpenKeychainInstalled(context) }
+  var providers by remember { mutableStateOf(findOpenPgpProviders(context)) }
   val currentEmail by rememberUpdatedState(email)
   var status by remember { mutableStateOf<String?>(null) }
   var statusIsError by remember { mutableStateOf(true) }
-  var pendingStep by remember { mutableStateOf<OpenKeychainStep?>(null) }
+  var pendingStep by remember { mutableStateOf<OpenPgpStep?>(null) }
   lateinit var launcher: ActivityResultLauncher<IntentSenderRequest>
 
-  fun <T> handle(step: OpenKeychainStep, result: OpenKeychainResult<T>, onDone: (T) -> Unit) {
+  fun <T> handle(step: OpenPgpStep, result: OpenPgpResult<T>, onDone: (T) -> Unit) {
     when (result) {
-      is OpenKeychainResult.Done -> onDone(result.value)
-      is OpenKeychainResult.NeedsUser -> {
+      is OpenPgpResult.Done -> onDone(result.value)
+      is OpenPgpResult.NeedsUser -> {
         pendingStep = step
         launcher.launch(IntentSenderRequest.Builder(result.pendingIntent.intentSender).build())
       }
     }
   }
 
-  fun attempt(step: OpenKeychainStep, previous: Intent? = null) {
+  fun attempt(step: OpenPgpStep, previous: Intent? = null) {
     status = null
     scope.launch {
       val target = currentEmail
+      val provider = target.pgpProvider
       runCatching {
             when (step) {
-              OpenKeychainStep.RECIPIENT ->
-                  handle(step, selectRecipientKeys(context, previous)) { ids ->
+              OpenPgpStep.RECIPIENT ->
+                  handle(step, selectRecipientKeys(context, provider, previous)) { ids ->
                     onUpdate(target.id) { it.copy(pgpKeyIds = ids) }
                   }
-              OpenKeychainStep.SIGNER ->
-                  handle(step, selectSigningKey(context, previous)) { id ->
+              OpenPgpStep.SIGNER ->
+                  handle(step, selectSigningKey(context, provider, previous)) { id ->
                     onUpdate(target.id) { it.copy(pgpSignKeyId = id) }
                   }
-              OpenKeychainStep.CHECK ->
+              OpenPgpStep.CHECK ->
                   handle(
                       step,
                       signAndEncrypt(
                           context,
+                          provider,
                           secretMimeEntity(
                               SmsEvent.create("[TEST]", "Encryption check"), target.inputs),
                           target.pgpKeyIds,
@@ -707,16 +718,18 @@ private fun OpenKeychainFields(
         pendingStep = null
         val data = result.data
         if (result.resultCode != android.app.Activity.RESULT_OK || data == null) {
-          status = "Cancelled in OpenKeychain."
+          status = "Cancelled in the OpenPGP app."
           statusIsError = true
           return@rememberLauncherForActivityResult
         }
         attempt(step, data)
       }
 
-  if (!installed) {
+  if (providers.isEmpty()) {
     Text(
-        text = "OpenKeychain is not installed. Install it from F-Droid, then come back.",
+        text =
+            "No OpenPGP app is installed. Install one, for example OpenKeychain from F-Droid, " +
+                "then tap \"Check again\".",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.error,
     )
@@ -733,6 +746,49 @@ private fun OpenKeychainFields(
                       Uri.parse("https://f-droid.org/packages/$OPENKEYCHAIN_PACKAGE/")))
             },
     )
+    OutlinedButton(
+        onClick = {
+          providers = findOpenPgpProviders(context)
+          providers.singleOrNull()?.let { only ->
+            onUpdate(email.id) { it.copy(pgpProvider = it.pgpProvider.ifBlank { only.packageName }) }
+          }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+      Text("Check again")
+    }
+    return
+  }
+
+  OpenPgpProviderMenu(
+      providers = providers,
+      selected = email.pgpProvider,
+      onOpen = { providers = findOpenPgpProviders(context) },
+      onSelect = { chosen ->
+        status = null
+        onUpdate(email.id) {
+          if (it.pgpProvider == chosen) it
+          // Key IDs belong to the app that holds the keys, so a new app means choosing again.
+          else it.copy(pgpProvider = chosen, pgpKeyIds = emptyList(), pgpSignKeyId = 0L)
+        }
+      },
+  )
+  if (email.pgpProvider.isBlank()) {
+    Text(
+        text = "Choose which OpenPGP app signs and encrypts.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+    )
+    return
+  }
+  if (providers.none { it.packageName == email.pgpProvider }) {
+    Text(
+        text =
+            "The chosen OpenPGP app (${email.pgpProvider}) is not installed, so nothing is " +
+                "sent. Reinstall it or choose another app.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+    )
     return
   }
 
@@ -741,7 +797,7 @@ private fun OpenKeychainFields(
       value = email.pgpKeyIds.takeIf { it.isNotEmpty() }?.joinToString { formatKeyId(it) },
   )
   OutlinedButton(
-      onClick = { attempt(OpenKeychainStep.RECIPIENT) },
+      onClick = { attempt(OpenPgpStep.RECIPIENT) },
       modifier = Modifier.fillMaxWidth(),
   ) {
     Text(if (email.pgpKeyIds.isEmpty()) "Choose recipient key" else "Change recipient key")
@@ -751,13 +807,13 @@ private fun OpenKeychainFields(
       value = email.pgpSignKeyId.takeIf { it != 0L }?.let { formatKeyId(it) },
   )
   OutlinedButton(
-      onClick = { attempt(OpenKeychainStep.SIGNER) },
+      onClick = { attempt(OpenPgpStep.SIGNER) },
       modifier = Modifier.fillMaxWidth(),
   ) {
     Text(if (email.pgpSignKeyId == 0L) "Choose signing key" else "Change signing key")
   }
   Button(
-      onClick = { attempt(OpenKeychainStep.CHECK) },
+      onClick = { attempt(OpenPgpStep.CHECK) },
       enabled = email.isPgpConfigured(),
       modifier = Modifier.fillMaxWidth(),
   ) {
@@ -775,12 +831,65 @@ private fun OpenKeychainFields(
   Text(
       text =
           "The subject is always \"$ENCRYPTED_SUBJECT\"; the sender, time and text are only in " +
-              "the encrypted part. If OpenKeychain cannot sign and encrypt, nothing is sent. " +
-              "If the signing key has a passphrase, OpenKeychain only remembers it for a while; " +
+              "the encrypted part. If the OpenPGP app cannot sign and encrypt, nothing is sent. " +
+              "If the signing key has a passphrase, the app only remembers it for a while; " +
               "after that SMS are not sent until you tap \"Check encryption\" again. A key made " +
               "just for this phone, without a passphrase, avoids this.",
       style = MaterialTheme.typography.bodySmall,
   )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OpenPgpProviderMenu(
+    providers: List<OpenPgpProvider>,
+    selected: String,
+    onOpen: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+  var expanded by rememberSaveable { mutableStateOf(false) }
+  val label =
+      when {
+        selected.isBlank() -> "Choose an app"
+        else -> providers.firstOrNull { it.packageName == selected }?.label ?: selected
+      }
+  ExposedDropdownMenuBox(
+      expanded = expanded,
+      onExpandedChange = {
+        if (!expanded) onOpen()
+        expanded = !expanded
+      },
+      modifier = Modifier.fillMaxWidth(),
+  ) {
+    OutlinedTextField(
+        value = label,
+        onValueChange = {},
+        readOnly = true,
+        singleLine = true,
+        label = { Text("OpenPGP app") },
+        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+        modifier =
+            Modifier.menuAnchor(
+                    type = ExposedDropdownMenuAnchorType.PrimaryNotEditable,
+                    enabled = true,
+                )
+                .fillMaxWidth(),
+    )
+    ExposedDropdownMenu(
+        expanded = expanded,
+        onDismissRequest = { expanded = false },
+    ) {
+      providers.forEach { provider ->
+        DropdownMenuItem(
+            text = { Text(provider.label) },
+            onClick = {
+              expanded = false
+              onSelect(provider.packageName)
+            },
+        )
+      }
+    }
+  }
 }
 
 @Composable
