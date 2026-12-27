@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SMS2Email+ icon: message bubble, envelope and a "+" badge. The group centres the artwork
+     (bounds 30..83 x 27..77.5) on the 108dp canvas and keeps it inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="56.5" android:pivotY="52.25" android:scaleX="0.84" android:scaleY="0.84" android:translateX="-2.5" android:translateY="1.75">
+        <path android:fillColor="#FF1E293B"
+            android:pathData="M35,32h21a5,5 0,0 1,5 5v19a5,5 0,0 1,-5 5H44l-9,8V61a5,5 0,0 1,-5 -5V37a5,5 0,0 1,5 -5z" />
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M37.75,40h12.5a1.75,1.75 0,0 1,0 3.5h-12.5a1.75,1.75 0,0 1,0 -3.5zM37.75,48h16.5a1.75,1.75 0,0 1,0 3.5h-16.5a1.75,1.75 0,0 1,0 -3.5z" />
+        <path android:strokeColor="#FFF1F5FF" android:strokeWidth="3"
+            android:pathData="M53,53h18a6,6 0,0 1,6 6v11a6,6 0,0 1,-6 6h-18a6,6 0,0 1,-6 -6v-11a6,6 0,0 1,6 -6z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="47" android:startY="53"
+                    android:endX="77" android:endY="76">
+                    <item android:offset="0" android:color="#FF4F8BFF" />
+                    <item android:offset="1" android:color="#FF1D4ED8" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
+            android:strokeLineJoin="round" android:pathData="M51.5,58.5l10.5,7.5 10.5,-7.5" />
+        <path android:fillColor="#FF10B981" android:strokeColor="#FFF1F5FF" android:strokeWidth="3"
+            android:pathData="M73,27a10,10 0,1 1,0 20a10,10 0,1 1,0 -20z" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
+            android:pathData="M73,32.5v9M68.5,37h9" />
+    </group>
+</vector>

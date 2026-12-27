@@ -10,21 +10,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import io.github.sms2email.sms2email.ui.SettingsScreen
 import io.github.sms2email.sms2email.ui.theme.SMS2EmailTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,54 +56,34 @@ class MainActivity : ComponentActivity() {
 
     setContent {
       SMS2EmailTheme {
-        val isDark = isSystemInDarkTheme()
         val smsGranted by smsPermissionGranted.collectAsState()
         val phoneGranted by phonePermissionGranted.collectAsState()
         val notificationsGranted by notificationPermissionGranted.collectAsState()
         val companions by companionDevices.collectAsState()
-        Box(
-            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        ) {
-          if (isDark) {
-            Image(
-                painter = painterResource(id = R.drawable.background_dark),
-                contentDescription = "Background",
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                contentScale = ContentScale.FillWidth,
-                alpha = 0.3f,
-            )
-          }
-          Surface(
-              modifier = Modifier.fillMaxSize(),
-              color = Color.Transparent,
-              contentColor = MaterialTheme.colorScheme.onBackground,
-          ) {
-            SettingsScreen(
-                context = this@MainActivity,
-                isSmsPermissionGranted = smsGranted,
-                onRequestSmsPermission = {
-                  smsPermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
-                },
-                isPhonePermissionGranted = phoneGranted,
-                onRequestPhonePermission = {
-                  phonePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
-                },
-                isNotificationPermissionGranted = notificationsGranted,
-                onRequestNotificationPermission = {
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                  }
-                },
-                companionDevices = companions,
-                onPairCompanion = ::pairCompanion,
-                onRemoveCompanion = {
-                  removeCompanionPairing(this@MainActivity)
-                  refreshCompanion()
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-          }
-        }
+        SettingsScreen(
+            context = this@MainActivity,
+            isSmsPermissionGranted = smsGranted,
+            onRequestSmsPermission = {
+              smsPermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+            },
+            isPhonePermissionGranted = phoneGranted,
+            onRequestPhonePermission = {
+              phonePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+            },
+            isNotificationPermissionGranted = notificationsGranted,
+            onRequestNotificationPermission = {
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+              }
+            },
+            companionDevices = companions,
+            onPairCompanion = ::pairCompanion,
+            onRemoveCompanion = {
+              removeCompanionPairing(this@MainActivity)
+              refreshCompanion()
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
       }
     }
   }

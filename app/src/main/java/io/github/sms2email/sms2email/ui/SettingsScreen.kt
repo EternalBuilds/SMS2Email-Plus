@@ -3,52 +3,67 @@ package io.github.sms2email.sms2email.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,41 +72,60 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import io.github.sms2email.sms2email.AboutActivity
 import io.github.sms2email.sms2email.PgpMode
 import io.github.sms2email.sms2email.SmtpEncryptionMode
 import io.github.sms2email.sms2email.preferences.AppConfig
 import io.github.sms2email.sms2email.preferences.AvailableSim
 import io.github.sms2email.sms2email.preferences.EmailPreference
+import io.github.sms2email.sms2email.preferences.EmailProvider
+import io.github.sms2email.sms2email.preferences.SenderAccount
 import io.github.sms2email.sms2email.preferences.SimInput
 import io.github.sms2email.sms2email.preferences.activeSimCards
 import io.github.sms2email.sms2email.preferences.addEmail
 import io.github.sms2email.sms2email.preferences.configFlow
+import io.github.sms2email.sms2email.preferences.looksLikeEmail
 import io.github.sms2email.sms2email.preferences.newEmailPreference
 import io.github.sms2email.sms2email.preferences.removeEmail
+import io.github.sms2email.sms2email.preferences.senderAccounts
+import io.github.sms2email.sms2email.preferences.senderAddress
+import io.github.sms2email.sms2email.preferences.senderKey
 import io.github.sms2email.sms2email.preferences.syncInputs
 import io.github.sms2email.sms2email.preferences.updateEmail
-import io.github.sms2email.sms2email.send.ENCRYPTED_SUBJECT
-import io.github.sms2email.sms2email.send.OPENKEYCHAIN_PACKAGE
+import io.github.sms2email.sms2email.preferences.updateEmails
+import io.github.sms2email.sms2email.preferences.withSenderOf
 import io.github.sms2email.sms2email.send.OpenPgpProvider
 import io.github.sms2email.sms2email.send.OpenPgpResult
 import io.github.sms2email.sms2email.send.SmsEvent
-import io.github.sms2email.sms2email.send.formatKeyId
 import io.github.sms2email.sms2email.send.findOpenPgpProviders
+import io.github.sms2email.sms2email.send.formatKeyId
 import io.github.sms2email.sms2email.send.secretMimeEntity
 import io.github.sms2email.sms2email.send.selectRecipientKeys
 import io.github.sms2email.sms2email.send.selectSigningKey
+import io.github.sms2email.sms2email.send.sendEmail
 import io.github.sms2email.sms2email.send.signAndEncrypt
-import io.github.sms2email.sms2email.send.sendSms
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val settingsSpacing = 12.dp
+// ---------------------------------------------------------------------------------------------
+// Navigation. The app has four places: home, the add-forward journey, a forward, an account.
+// Routes are plain strings so they survive rotation (rememberSaveable).
+// ---------------------------------------------------------------------------------------------
+
+private const val HOME = "home"
+private const val ADD = "add"
+private const val FORWARD = "forward:"
+private const val SENDER = "sender:"
 
 @Composable
 fun SettingsScreen(
@@ -104,587 +138,1071 @@ fun SettingsScreen(
     onRequestNotificationPermission: () -> Unit,
     companionDevices: List<String>? = null,
     onPairCompanion: () -> Unit = {},
-    onRemoveCompanion: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onRemoveCompanion: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-  val config by configFlow(context).collectAsState(initial = AppConfig())
-  val scope = rememberCoroutineScope()
+  val config by configFlow(context).collectAsState(initial = null)
   val availableSims =
       remember(isPhonePermissionGranted) {
         if (isPhonePermissionGranted) activeSimCards(context) else emptyList()
       }
-
-  LaunchedEffect(
-      availableSims,
-      config.emails.map { it.id },
-  ) {
+  LaunchedEffect(availableSims, config?.emails?.map { it.id }) {
     syncInputs(context, availableSims)
   }
+  var route by rememberSaveable { mutableStateOf(HOME) }
+  BackHandler(enabled = route != HOME && route != ADD) { route = HOME }
 
-  Column(
-      modifier = modifier.systemBarsPadding().padding(16.dp).verticalScroll(rememberScrollState()),
-      verticalArrangement = Arrangement.spacedBy(settingsSpacing),
-  ) {
-    Text(
-        text = "SMS2Email+",
-        style = MaterialTheme.typography.headlineSmall,
-    )
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-      Text(
-          text =
-              "SMS2Email+ automatically forwards received SMS to configured outputs, even if the app is closed.",
-          style = MaterialTheme.typography.bodyLarge,
-          modifier = Modifier.padding(12.dp),
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
+  val loaded = config ?: return
+  val senders = senderAccounts(loaded.emails)
 
-    PermissionCard(
-        title = "SMS permission",
-        granted = isSmsPermissionGranted,
-        action = "Grant SMS permission",
-        onRequest = onRequestSmsPermission,
-    )
-    PermissionCard(
-        title = "SIM identification permission",
-        granted = isPhonePermissionGranted,
-        required = false,
-        action = "Grant phone permission",
-        description = "Only used to identify active SIM slots; phone numbers are not read.",
-        onRequest = onRequestPhonePermission,
-    )
-    PermissionCard(
-        title = "Notifications",
-        granted = isNotificationPermissionGranted,
-        required = false,
-        action = "Grant notification permission",
-        description = "Used to report delivery success and failure.",
-        onRequest = onRequestNotificationPermission,
-    )
-    companionDevices?.let { CompanionCard(it, onPairCompanion, onRemoveCompanion) }
-
-    EmailCards(
-        context = context,
-        emails = config.emails,
-        availableSims = availableSims,
-        onUpdate = { id, update -> scope.launch { updateEmail(context, id, update) } },
-        onRemove = { id -> scope.launch { removeEmail(context, id) } },
-    )
-
-    AddOutputMenu(
-        onAddEmail = { scope.launch { addEmail(context, newEmailPreference()) } },
-    )
-
-    Button(
-        onClick = {
-          scope.launch {
-            val report =
-                sendSms(
-                    context,
-                    SmsEvent.create("[TEST]", "This is a test SMS."),
-                    bypassInputFilter = true,
-                )
-            val hasEligibleOutput = config.emails.any { it.enabled && it.isConfigured() }
-            val message =
-                when {
-                  report > 0 -> "Test sent to $report sender(s)"
-                  !hasEligibleOutput -> "No active configured sender."
-                  else -> "No sender succeeded"
-                }
-            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT)
-                .show()
-          }
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-      Text("Test")
-    }
-
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-      Text(
-          text = "Licenses...",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurface,
-          textDecoration = TextDecoration.Underline,
-          modifier =
-              Modifier.clickable {
-                context.startActivity(Intent(context, AboutActivity::class.java))
+  Box(modifier = modifier) {
+    when {
+      route == ADD ->
+          AddForwardFlow(
+              context = context,
+              senders = senders,
+              availableSims = availableSims,
+              isPhonePermissionGranted = isPhonePermissionGranted,
+              onRequestPhonePermission = onRequestPhonePermission,
+              onClose = { route = HOME },
+          )
+      route.startsWith(FORWARD) -> {
+        val email = loaded.emails.firstOrNull { it.id == route.removePrefix(FORWARD) }
+        if (email == null) {
+          LaunchedEffect(Unit) { route = HOME }
+        } else {
+          ForwardPage(
+              context = context,
+              email = email,
+              availableSims = availableSims,
+              isPhonePermissionGranted = isPhonePermissionGranted,
+              onRequestPhonePermission = onRequestPhonePermission,
+              onOpenSender = { route = SENDER + email.senderKey() },
+              onBack = { route = HOME },
+          )
+        }
+      }
+      route.startsWith(SENDER) -> {
+        val account = senders.firstOrNull { it.key == route.removePrefix(SENDER) }
+        if (account == null) {
+          LaunchedEffect(Unit) { route = HOME }
+        } else {
+          SenderPage(
+              context = context,
+              account = account,
+              onKeyChanged = { route = SENDER + it },
+              onBack = { route = HOME },
+          )
+        }
+      }
+      else ->
+          HomePage(
+              context = context,
+              config = loaded,
+              senders = senders,
+              isSmsPermissionGranted = isSmsPermissionGranted,
+              onRequestSmsPermission = onRequestSmsPermission,
+              isNotificationPermissionGranted = isNotificationPermissionGranted,
+              onRequestNotificationPermission = onRequestNotificationPermission,
+              companionDevices = companionDevices,
+              onPairCompanion = onPairCompanion,
+              onAddForward = {
+                if (!isSmsPermissionGranted) onRequestSmsPermission()
+                route = ADD
               },
-      )
+              onOpenForward = { route = FORWARD + it },
+              onOpenSender = { route = SENDER + it },
+          )
     }
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Home
+// ---------------------------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CompanionCard(
-    devices: List<String>,
-    onPair: () -> Unit,
-    onRemove: () -> Unit,
+private fun HomePage(
+    context: Context,
+    config: AppConfig,
+    senders: List<SenderAccount>,
+    isSmsPermissionGranted: Boolean,
+    onRequestSmsPermission: () -> Unit,
+    isNotificationPermissionGranted: Boolean,
+    onRequestNotificationPermission: () -> Unit,
+    companionDevices: List<String>?,
+    onPairCompanion: () -> Unit,
+    onAddForward: () -> Unit,
+    onOpenForward: (String) -> Unit,
+    onOpenSender: (String) -> Unit,
 ) {
-  val paired = devices.isNotEmpty()
-  var confirmRemove by rememberSaveable { mutableStateOf(false) }
-  Card(
-      modifier = Modifier.fillMaxWidth(),
-      colors =
-          CardDefaults.cardColors(
-              containerColor =
-                  if (paired) MaterialTheme.colorScheme.primaryContainer
-                  else MaterialTheme.colorScheme.surfaceVariant,
-          ),
-  ) {
-    Column(modifier = Modifier.padding(12.dp)) {
-      Text(
-          text =
-              if (paired) "✓ Companion device: ${devices.joinToString()}"
-              else "Companion device (recommended)",
-          style = MaterialTheme.typography.titleSmall,
-      )
-      if (!paired) {
-        Text(
-            "Android 17 delays SMS verification codes by 3 hours for most apps. " +
-                "Pairing any Bluetooth device here avoids this delay, even if the Bluetooth " +
-                "device is not connected or nearby.",
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 4.dp),
+  val scope = rememberCoroutineScope()
+  val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+  val forwards = config.emails
+  val active = forwards.count { it.enabled && it.isConfigured() }
+  Scaffold(
+      modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+      topBar = {
+        LargeTopAppBar(
+            title = { Text("SMS2Email+") },
+            actions = {
+              IconButton(
+                  onClick = { context.startActivity(Intent(context, AboutActivity::class.java)) }) {
+                    Icon(Icons.Outlined.Info, contentDescription = "About and licences")
+                  }
+            },
+            scrollBehavior = scrollBehavior,
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = pageBackground()),
         )
-        Button(onClick = onPair, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-          Text("Associate a companion device")
+      },
+      containerColor = pageBackground(),
+  ) { padding ->
+    Column(
+        modifier =
+            Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+    ) {
+      when {
+        !isSmsPermissionGranted ->
+            Banner(
+                tone = BannerTone.ERROR,
+                title = "SMS access is off",
+                text = "Needed to forward messages.",
+                action = "Allow",
+                onAction = onRequestSmsPermission,
+            )
+        forwards.isEmpty() ->
+            Banner(BannerTone.WARN, "Not forwarding yet", "Add a forward to start.")
+        active == 0 ->
+            Banner(BannerTone.WARN, "Not forwarding", "Turn on or finish setting up a forward.")
+        else ->
+            Banner(
+                BannerTone.OK,
+                if (active == 1) "Forwarding to 1 address" else "Forwarding to $active addresses",
+                null,
+            )
+      }
+      // Pairing applies to the whole phone; only on Android 17+ and until a device is paired.
+      if (companionDevices != null && companionDevices.isEmpty()) {
+        Spacer(Modifier.height(10.dp))
+        Banner(
+            tone = BannerTone.NEUTRAL,
+            title = "Verification codes may be delayed",
+            text =
+                "Android 17 holds back SMS with codes for 3 hours. Pair any Bluetooth device to " +
+                    "avoid it; it does not need to stay connected.",
+            action = "Pair",
+            onAction = onPairCompanion,
+        )
+      }
+      if (isSmsPermissionGranted && !isNotificationPermissionGranted) {
+        Spacer(Modifier.height(10.dp))
+        Banner(
+            tone = BannerTone.NEUTRAL,
+            title = "Notifications are off",
+            text = "Optional. Tells you when forwarding fails.",
+            action = "Allow",
+            onAction = onRequestNotificationPermission,
+        )
+      }
+
+      if (forwards.isEmpty()) {
+        SectionHeader("How it works")
+        SectionCard {
+          StepRow(1, StepTint.BLUE, "Send from", "An email account that sends your SMS")
+          RowDivider()
+          StepRow(2, StepTint.GREEN, "Send to", "Where they arrive. Can be the same")
+          RowDivider()
+          StepRow(3, StepTint.GREY, "Options", "PGP encryption, choose which SIMs", optional = true)
         }
-      } else {
-        OutlinedButton(
-            onClick = { confirmRemove = true },
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        ) {
-          Text("Remove association")
+      }
+
+      SectionHeader("Forwards")
+      SectionCard {
+        forwards.forEach { email ->
+          ListItem(
+              modifier = Modifier.clickable { onOpenForward(email.id) },
+              colors = transparentListItem(),
+              leadingContent = { LetterAvatar(email.emailTo, StepTint.GREEN) },
+              headlineContent = {
+                Text(email.emailTo.ifBlank { "Not set up" }, maxLines = 1)
+              },
+              supportingContent =
+                  if (email.isConfigured()) null
+                  else {
+                    { Text("Incomplete", color = MaterialTheme.colorScheme.error) }
+                  },
+              trailingContent = {
+                Switch(
+                    checked = email.enabled,
+                    onCheckedChange = { on ->
+                      scope.launch { updateEmail(context, email.id) { it.copy(enabled = on) } }
+                    },
+                )
+              },
+          )
+          RowDivider()
+        }
+        ListItem(
+            modifier = Modifier.clickable(onClick = onAddForward),
+            colors = transparentListItem(),
+            leadingContent = {
+              Box(
+                  modifier =
+                      Modifier.size(40.dp)
+                          .then(
+                              if (forwards.isEmpty())
+                                  Modifier.background(MaterialTheme.colorScheme.primary, CircleShape)
+                              else Modifier),
+                  contentAlignment = Alignment.Center,
+              ) {
+                Icon(
+                    Icons.Outlined.Add,
+                    contentDescription = null,
+                    tint =
+                        if (forwards.isEmpty()) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.primary,
+                )
+              }
+            },
+            headlineContent = {
+              Text(
+                  "Add forward",
+                  color = MaterialTheme.colorScheme.primary,
+                  fontWeight = FontWeight.Medium,
+              )
+            },
+        )
+      }
+
+      if (senders.isNotEmpty()) {
+        SectionHeader("Send from")
+        SectionCard {
+          senders.forEachIndexed { index, account ->
+            if (index > 0) RowDivider()
+            ListItem(
+                modifier = Modifier.clickable { onOpenSender(account.key) },
+                colors = transparentListItem(),
+                leadingContent = { LetterAvatar(account.address, StepTint.BLUE) },
+                headlineContent = { Text(account.address, maxLines = 1) },
+                supportingContent = {
+                  Text(
+                      "${account.provider.label} · " +
+                          if (account.forwardIds.size == 1) "1 forward"
+                          else "${account.forwardIds.size} forwards",
+                  )
+                },
+                trailingContent = { Chevron() },
+            )
+          }
         }
       }
     }
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Add forward: 1 Send from, 2 Send to, 3 Options
+// ---------------------------------------------------------------------------------------------
+
+private const val NEW_ACCOUNT = "new"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddForwardFlow(
+    context: Context,
+    senders: List<SenderAccount>,
+    availableSims: List<AvailableSim>,
+    isPhonePermissionGranted: Boolean,
+    onRequestPhonePermission: () -> Unit,
+    onClose: () -> Unit,
+) {
+  val scope = rememberCoroutineScope()
+  var step by rememberSaveable { mutableStateOf(1) }
+  var senderChoice by rememberSaveable { mutableStateOf(senders.firstOrNull()?.key ?: NEW_ACCOUNT) }
+  // New account form.
+  var provider by rememberSaveable { mutableStateOf(EmailProvider.GMAIL) }
+  var address by rememberSaveable { mutableStateOf("") }
+  var password by rememberSaveable { mutableStateOf("") }
+  var host by rememberSaveable { mutableStateOf("") }
+  var port by rememberSaveable { mutableStateOf("587") }
+  var encryption by rememberSaveable { mutableStateOf(SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_STARTTLS) }
+  var username by rememberSaveable { mutableStateOf("") }
+  // Send to.
+  var sameAddress by rememberSaveable { mutableStateOf(true) }
+  var otherAddress by rememberSaveable { mutableStateOf("") }
+  // Options, kept on a draft so the PGP key choosers can write to it.
+  var draft by remember { mutableStateOf(newEmailPreference()) }
+
+  fun back() {
+    if (step > 1) step -= 1 else onClose()
+  }
+  BackHandler { back() }
+
+  val newAccountValid =
+      looksLikeEmail(address) &&
+          password.isNotBlank() &&
+          (provider != EmailProvider.OTHER ||
+              (host.isNotBlank() && (port.toIntOrNull() ?: 0) in 1..65535))
+  val senderEmail: EmailPreference? =
+      if (senderChoice == NEW_ACCOUNT) {
+        if (!newAccountValid) null
+        else
+            newEmailPreference()
+                .copy(
+                    smtpHost = if (provider == EmailProvider.OTHER) host.trim() else provider.host,
+                    smtpPort = if (provider == EmailProvider.OTHER) port.toInt() else provider.port,
+                    encryptionMode =
+                        if (provider == EmailProvider.OTHER) encryption else provider.encryption,
+                    smtpUser =
+                        if (provider == EmailProvider.OTHER) username.trim().ifBlank { address.trim() }
+                        else address.trim(),
+                    smtpPassword = if (provider == EmailProvider.GMAIL) password.replace(" ", "")
+                    else password,
+                    fromEmail = address.trim(),
+                )
+      } else senders.firstOrNull { it.key == senderChoice }?.sample
+  val sendTo = if (sameAddress) senderEmail?.senderAddress().orEmpty() else otherAddress.trim()
+
+  JourneyScaffold(
+      title = "Add forward",
+      progress = "$step of 3",
+      onBack = ::back,
+      primaryLabel = if (step < 3) "Next" else "Save",
+      primaryEnabled =
+          when (step) {
+            1 -> senderEmail != null
+            2 -> looksLikeEmail(sendTo)
+            else -> draft.pgpMode == PgpMode.PGP_MODE_OFF || draft.isPgpConfigured()
+          },
+      onPrimary = {
+        when (step) {
+          1 -> step = 2
+          2 -> {
+            draft =
+                draft.withSenderOf(senderEmail!!).copy(
+                    emailTo = sendTo,
+                    inputs = draft.inputs.ifEmpty { allSims(availableSims) },
+                )
+            step = 3
+          }
+          else ->
+              scope.launch {
+                addEmail(context, draft.copy(enabled = true))
+                onClose()
+              }
+        }
+      },
+  ) {
+    when (step) {
+      1 -> {
+        PageHeading("Send from", "The email account that sends your SMS.")
+        if (senders.isNotEmpty()) {
+          SectionHeader("Saved accounts")
+          SectionCard {
+            senders.forEachIndexed { index, account ->
+              if (index > 0) RowDivider()
+              ListItem(
+                  modifier = Modifier.clickable { senderChoice = account.key },
+                  colors = transparentListItem(),
+                  leadingContent = { LetterAvatar(account.address, StepTint.BLUE) },
+                  headlineContent = { Text(account.address, maxLines = 1) },
+                  supportingContent = { Text(account.provider.label) },
+                  trailingContent = {
+                    RadioButton(selected = senderChoice == account.key, onClick = null)
+                  },
+              )
+            }
+          }
+          SectionHeader("Or")
+          SectionCard {
+            ListItem(
+                modifier = Modifier.clickable { senderChoice = NEW_ACCOUNT },
+                colors = transparentListItem(),
+                leadingContent = {
+                  Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Outlined.Add,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                  }
+                },
+                headlineContent = {
+                  Text(
+                      "New account",
+                      color = MaterialTheme.colorScheme.primary,
+                      fontWeight = FontWeight.Medium,
+                  )
+                },
+                supportingContent = { Text("Gmail, Outlook, Yahoo, iCloud or other") },
+                trailingContent = {
+                  RadioButton(selected = senderChoice == NEW_ACCOUNT, onClick = null)
+                },
+            )
+          }
+        }
+        if (senderChoice == NEW_ACCOUNT) {
+          if (senders.isNotEmpty()) Spacer(Modifier.height(8.dp))
+          NewAccountForm(
+              context = context,
+              provider = provider,
+              onProvider = { provider = it },
+              address = address,
+              onAddress = { address = it },
+              password = password,
+              onPassword = { password = it },
+              host = host,
+              onHost = { host = it },
+              port = port,
+              onPort = { port = it },
+              encryption = encryption,
+              onEncryption = { encryption = it },
+              username = username,
+              onUsername = { username = it },
+          )
+        }
+      }
+      2 -> {
+        PageHeading("Send to", "Where your SMS should arrive.")
+        SectionHeader("Address")
+        SectionCard {
+          ListItem(
+              modifier = Modifier.clickable { sameAddress = true },
+              colors = transparentListItem(),
+              headlineContent = { Text("Same address") },
+              supportingContent = { Text(senderEmail?.senderAddress().orEmpty()) },
+              trailingContent = { RadioButton(selected = sameAddress, onClick = null) },
+          )
+          RowDivider()
+          ListItem(
+              modifier = Modifier.clickable { sameAddress = false },
+              colors = transparentListItem(),
+              headlineContent = { Text("Another address") },
+              trailingContent = { RadioButton(selected = !sameAddress, onClick = null) },
+          )
+          if (!sameAddress) {
+            OutlinedTextField(
+                value = otherAddress,
+                onValueChange = { otherAddress = it },
+                label = { Text("Email address") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            )
+          }
+        }
+      }
+      else -> {
+        PageHeading("Options", "You can change these later.")
+        OptionsSections(
+            context = context,
+            email = draft,
+            onUpdate = { transform -> draft = transform(draft) },
+            availableSims = availableSims,
+            isPhonePermissionGranted = isPhonePermissionGranted,
+            onRequestPhonePermission = onRequestPhonePermission,
+            simsAsChecklist = true,
+        )
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NewAccountForm(
+    context: Context,
+    provider: EmailProvider,
+    onProvider: (EmailProvider) -> Unit,
+    address: String,
+    onAddress: (String) -> Unit,
+    password: String,
+    onPassword: (String) -> Unit,
+    host: String,
+    onHost: (String) -> Unit,
+    port: String,
+    onPort: (String) -> Unit,
+    encryption: SmtpEncryptionMode,
+    onEncryption: (SmtpEncryptionMode) -> Unit,
+    username: String,
+    onUsername: (String) -> Unit,
+) {
+  SectionHeader("New account")
+  SectionCard {
+    Column(
+        modifier = Modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        EmailProvider.entries.take(3).forEach { option ->
+          FilterChip(
+              selected = provider == option,
+              onClick = { onProvider(option) },
+              label = { Text(option.label) },
+          )
+        }
+      }
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        EmailProvider.entries.drop(3).forEach { option ->
+          FilterChip(
+              selected = provider == option,
+              onClick = { onProvider(option) },
+              label = { Text(option.label) },
+          )
+        }
+      }
+      OutlinedTextField(
+          value = address,
+          onValueChange = onAddress,
+          label = { Text("Email address") },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+          modifier = Modifier.fillMaxWidth(),
+      )
+      PasswordField(
+          value = password,
+          onValueChange = onPassword,
+          label = if (provider == EmailProvider.OTHER) "Password" else "App password",
+      )
+      provider.appPasswordHelp?.let { url ->
+        Text(
+            text = "What’s an app password?",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier =
+                Modifier.clickable {
+                  context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                },
+        )
+      }
+      if (provider == EmailProvider.OTHER) {
+        OutlinedTextField(
+            value = host,
+            onValueChange = onHost,
+            label = { Text("SMTP server") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = port,
+            onValueChange = { onPort(it.filter(Char::isDigit).take(5)) },
+            label = { Text("Port") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        EncryptionMenu(value = encryption, onSelect = onEncryption)
+        if (encryption == SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE) {
+          Text(
+              "Without encryption your password and messages travel unprotected.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.error,
+          )
+        }
+        OutlinedTextField(
+            value = username,
+            onValueChange = onUsername,
+            label = { Text("Username (if not the email address)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// A forward
+// ---------------------------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ForwardPage(
+    context: Context,
+    email: EmailPreference,
+    availableSims: List<AvailableSim>,
+    isPhonePermissionGranted: Boolean,
+    onRequestPhonePermission: () -> Unit,
+    onOpenSender: () -> Unit,
+    onBack: () -> Unit,
+) {
+  val scope = rememberCoroutineScope()
+  var editAddress by rememberSaveable { mutableStateOf(false) }
+  var confirmRemove by rememberSaveable { mutableStateOf(false) }
+  var testing by remember { mutableStateOf(false) }
+  val update: ((EmailPreference) -> EmailPreference) -> Unit = { transform ->
+    scope.launch { updateEmail(context, email.id, transform) }
+  }
+  Scaffold(
+      topBar = {
+        TopAppBar(
+            title = { Text("Forward") },
+            navigationIcon = {
+              IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+              }
+            },
+            actions = {
+              Switch(
+                  checked = email.enabled,
+                  onCheckedChange = { on -> update { it.copy(enabled = on) } },
+                  modifier = Modifier.padding(end = 12.dp),
+              )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = pageBackground()),
+        )
+      },
+      bottomBar = {
+        Column(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .background(pageBackground())
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+        ) {
+          FilledTonalButton(
+              onClick = {
+                testing = true
+                scope.launch {
+                  val result =
+                      runCatching {
+                        sendEmail(context, SmsEvent.create("[TEST]", "This is a test SMS."), email)
+                      }
+                  testing = false
+                  Toast.makeText(
+                          context,
+                          result.fold(
+                              { "Test sent to ${email.emailTo}" },
+                              { "Sending failed: ${it.message ?: it.javaClass.simpleName}" }),
+                          Toast.LENGTH_LONG,
+                      )
+                      .show()
+                }
+              },
+              enabled = email.isConfigured() && !testing,
+              modifier = Modifier.fillMaxWidth().height(52.dp),
+          ) {
+            Text(if (testing) "Sending…" else "Send a test SMS")
+          }
+          TextButton(
+              onClick = { confirmRemove = true },
+              modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          ) {
+            Text("Remove forward", color = MaterialTheme.colorScheme.error)
+          }
+        }
+      },
+      containerColor = pageBackground(),
+  ) { padding ->
+    Column(
+        modifier =
+            Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+    ) {
+      SectionCard {
+        ListItem(
+            modifier = Modifier.clickable(onClick = onOpenSender),
+            colors = transparentListItem(),
+            leadingContent = { LetterAvatar(email.senderAddress(), StepTint.BLUE) },
+            overlineContent = { Text("Send from") },
+            headlineContent = { Text(email.senderAddress().ifBlank { "Not set up" }, maxLines = 1) },
+            trailingContent = { Chevron() },
+        )
+        RowDivider()
+        ListItem(
+            modifier = Modifier.clickable { editAddress = true },
+            colors = transparentListItem(),
+            leadingContent = { LetterAvatar(email.emailTo, StepTint.GREEN) },
+            overlineContent = { Text("Send to") },
+            headlineContent = { Text(email.emailTo.ifBlank { "Not set up" }, maxLines = 1) },
+            trailingContent = { Chevron() },
+        )
+      }
+      OptionsSections(
+          context = context,
+          email = email,
+          onUpdate = update,
+          availableSims = availableSims,
+          isPhonePermissionGranted = isPhonePermissionGranted,
+          onRequestPhonePermission = onRequestPhonePermission,
+          simsAsChecklist = false,
+      )
+    }
+  }
+
+  if (editAddress) {
+    TextInputDialog(
+        title = "Send to",
+        label = "Email address",
+        initial = email.emailTo,
+        keyboardType = KeyboardType.Email,
+        isValid = ::looksLikeEmail,
+        onDismiss = { editAddress = false },
+        onSave = { value -> update { it.copy(emailTo = value.trim()) } },
+    )
+  }
   if (confirmRemove) {
     ConfirmDialog(
-        title = "Remove association?",
-        text =
-            "Without device pairing, SMS verification codes may be delayed by 3 hours on " +
-                "Android 17.",
+        title = "Remove this forward?",
+        text = "SMS will no longer be sent to ${email.emailTo.ifBlank { "this address" }}.",
         confirmLabel = "Remove",
-        onConfirm = onRemove,
+        onConfirm = {
+          scope.launch {
+            removeEmail(context, email.id)
+            onBack()
+          }
+        },
         onDismiss = { confirmRemove = false },
     )
   }
 }
 
+/** Privacy and Which SMS, shared by step 3 of the journey and the forward page. */
 @Composable
-private fun ConfirmDialog(
-    title: String,
-    text: String,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
+private fun OptionsSections(
+    context: Context,
+    email: EmailPreference,
+    onUpdate: ((EmailPreference) -> EmailPreference) -> Unit,
+    availableSims: List<AvailableSim>,
+    isPhonePermissionGranted: Boolean,
+    onRequestPhonePermission: () -> Unit,
+    simsAsChecklist: Boolean,
 ) {
+  var showPgpInfo by rememberSaveable { mutableStateOf(false) }
+  var showSims by rememberSaveable { mutableStateOf(false) }
+  val pgpOn = email.pgpMode == PgpMode.PGP_MODE_SIGN_AND_ENCRYPT
+
+  SectionHeader("Privacy")
+  SectionCard {
+    ListItem(
+        colors = transparentListItem(),
+        headlineContent = {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("PGP encryption")
+            IconButton(onClick = { showPgpInfo = true }, modifier = Modifier.size(32.dp)) {
+              Icon(
+                  Icons.Outlined.Info,
+                  contentDescription = "About PGP encryption",
+                  modifier = Modifier.size(18.dp),
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        },
+        supportingContent = { Text(if (pgpOn) "On" else "Sign and encrypt each email") },
+        trailingContent = {
+          Switch(
+              checked = pgpOn,
+              onCheckedChange = { on ->
+                // With exactly one PGP app installed, pick it; otherwise the user chooses.
+                val only = findOpenPgpProviders(context).singleOrNull()?.packageName
+                onUpdate {
+                  if (!on) it.copy(pgpMode = PgpMode.PGP_MODE_OFF)
+                  else
+                      it.copy(
+                          pgpMode = PgpMode.PGP_MODE_SIGN_AND_ENCRYPT,
+                          pgpProvider = it.pgpProvider.ifBlank { only ?: "" },
+                      )
+                }
+              },
+          )
+        },
+    )
+    if (pgpOn) PgpRows(context, email, onUpdate, onShowInfo = { showPgpInfo = true })
+  }
+
+  SectionHeader("Which SMS")
+  SectionCard {
+    when {
+      !isPhonePermissionGranted ->
+          ListItem(
+              colors = transparentListItem(),
+              headlineContent = { Text("All SIMs") },
+              supportingContent = { Text("Allow SIM access to choose specific SIMs.") },
+              trailingContent = { TextButton(onClick = onRequestPhonePermission) { Text("Allow") } },
+          )
+      availableSims.size < 2 ->
+          ListItem(
+              colors = transparentListItem(),
+              headlineContent = { Text("All SIMs") },
+              supportingContent = {
+                Text(if (availableSims.isEmpty()) "No SIM detected" else availableSims[0].label)
+              },
+          )
+      simsAsChecklist -> SimChecklist(email.inputs, availableSims) { inputs -> onUpdate { it.copy(inputs = inputs) } }
+      else ->
+          ListItem(
+              modifier = Modifier.clickable { showSims = true },
+              colors = transparentListItem(),
+              headlineContent = { Text("SIM cards") },
+              supportingContent = { Text(simSummary(email.inputs, availableSims)) },
+              trailingContent = { Chevron() },
+          )
+    }
+  }
+
+  if (showPgpInfo) {
+    AlertDialog(
+        onDismissRequest = { showPgpInfo = false },
+        title = { Text("PGP encryption") },
+        text = {
+          Text(
+              "Each email is signed by this phone and encrypted so only the recipient can read " +
+                  "it, in mail apps such as Thunderbird. The subject is just \"SMS\"; if " +
+                  "encryption fails, nothing is sent.\n\n" +
+                  "It needs a PGP app on this phone that holds the keys, for example:\n" +
+                  "•  OpenKeychain\n•  PGPony\n•  any other app supporting the OpenPGP API\n\n" +
+                  "Tip: a signing key without a passphrase, made just for this phone, keeps " +
+                  "forwarding working when you are not around.")
+        },
+        confirmButton = { TextButton(onClick = { showPgpInfo = false }) { Text("Got it") } },
+    )
+  }
+  if (showSims) {
+    AlertDialog(
+        onDismissRequest = { showSims = false },
+        title = { Text("Which SMS") },
+        text = {
+          Column {
+            SimChecklist(email.inputs, availableSims) { inputs -> onUpdate { it.copy(inputs = inputs) } }
+          }
+        },
+        confirmButton = { TextButton(onClick = { showSims = false }) { Text("Done") } },
+    )
+  }
+}
+
+@Composable
+private fun SimChecklist(
+    inputs: List<SimInput>,
+    availableSims: List<AvailableSim>,
+    onChange: (List<SimInput>) -> Unit,
+) {
+  val current = inputs.ifEmpty { allSims(availableSims) }
+  val enabledCount = availableSims.count { sim -> current.isSimEnabled(sim) }
+  availableSims.forEachIndexed { index, sim ->
+    if (index > 0) RowDivider()
+    val checked = current.isSimEnabled(sim)
+    // At least one SIM stays selected, otherwise nothing would ever be forwarded.
+    val canToggle = !checked || enabledCount > 1
+    ListItem(
+        modifier =
+            Modifier.clickable(enabled = canToggle) {
+              onChange(
+                  availableSims.map { s ->
+                    val old = current.firstOrNull { it.slotIndex == s.slotIndex }
+                    SimInput(
+                        id = old?.id ?: "slot-${s.slotIndex}",
+                        slotIndex = s.slotIndex,
+                        subscriptionId = s.subscriptionId,
+                        label = s.label,
+                        enabled = if (s.slotIndex == sim.slotIndex) !checked else old?.enabled ?: true,
+                    )
+                  })
+            },
+        colors = transparentListItem(),
+        headlineContent = { Text("SIM ${sim.slotIndex + 1}") },
+        supportingContent = { Text(sim.label) },
+        trailingContent = { Checkbox(checked = checked, onCheckedChange = null, enabled = canToggle) },
+    )
+  }
+}
+
+private fun List<SimInput>.isSimEnabled(sim: AvailableSim) =
+    firstOrNull { it.slotIndex == sim.slotIndex }?.enabled ?: true
+
+private fun allSims(availableSims: List<AvailableSim>) =
+    availableSims.map { SimInput("slot-${it.slotIndex}", it.slotIndex, it.subscriptionId, it.label) }
+
+private fun simSummary(inputs: List<SimInput>, availableSims: List<AvailableSim>): String {
+  val on = availableSims.filter { inputs.isSimEnabled(it) }
+  return when (on.size) {
+    availableSims.size -> "All SIMs"
+    1 -> "SIM ${on[0].slotIndex + 1} only"
+    else -> on.joinToString { "SIM ${it.slotIndex + 1}" }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// A send-from account
+// ---------------------------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SenderPage(
+    context: Context,
+    account: SenderAccount,
+    onKeyChanged: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+  val scope = rememberCoroutineScope()
+  var editPassword by rememberSaveable { mutableStateOf(false) }
+  var editServer by rememberSaveable { mutableStateOf(false) }
+  val sample = account.sample
+  fun updateAll(transform: (EmailPreference) -> EmailPreference) {
+    val newKey = transform(sample).senderKey()
+    scope.launch {
+      updateEmails(context, { it.senderKey() == account.key }, transform)
+      if (newKey != account.key) onKeyChanged(newKey)
+    }
+  }
+  Scaffold(
+      topBar = {
+        TopAppBar(
+            title = { Text(account.address, maxLines = 1) },
+            navigationIcon = {
+              IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+              }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = pageBackground()),
+        )
+      },
+      containerColor = pageBackground(),
+  ) { padding ->
+    Column(
+        modifier =
+            Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+    ) {
+      SectionHeader("Sign-in")
+      SectionCard {
+        ListItem(
+            colors = transparentListItem(),
+            overlineContent = { Text("Provider") },
+            headlineContent = { Text(account.provider.label) },
+        )
+        RowDivider()
+        ListItem(
+            modifier = Modifier.clickable { editPassword = true },
+            colors = transparentListItem(),
+            overlineContent = {
+              Text(if (account.provider == EmailProvider.OTHER) "Password" else "App password")
+            },
+            headlineContent = {
+              Text(
+                  if (sample.smtpPassword.isEmpty()) "Not set" else "••••••••••••",
+                  color =
+                      if (sample.smtpPassword.isEmpty()) MaterialTheme.colorScheme.error
+                      else Color.Unspecified,
+              )
+            },
+            trailingContent = { Chevron() },
+        )
+      }
+      SectionHeader("More")
+      SectionCard {
+        ListItem(
+            modifier = Modifier.clickable { editServer = true },
+            colors = transparentListItem(),
+            headlineContent = { Text("Server settings") },
+            supportingContent = {
+              Text(
+                  if (account.provider != EmailProvider.OTHER &&
+                      sample.smtpPort == account.provider.port &&
+                      sample.encryptionMode == account.provider.encryption)
+                      "Automatic for ${account.provider.label}"
+                  else "${sample.smtpHost} · ${sample.smtpPort} · ${sample.encryptionMode.label()}")
+            },
+            trailingContent = { Chevron() },
+        )
+      }
+      Spacer(Modifier.height(24.dp))
+      Text(
+          text =
+              (if (account.forwardIds.size == 1) "Used by 1 forward."
+              else "Used by ${account.forwardIds.size} forwards.") +
+                  " Remove its forwards to remove this account.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+      )
+    }
+  }
+
+  if (editPassword) {
+    TextInputDialog(
+        title = if (account.provider == EmailProvider.OTHER) "Password" else "App password",
+        label = "New password",
+        initial = "",
+        password = true,
+        isValid = { it.isNotBlank() },
+        onDismiss = { editPassword = false },
+        onSave = { value ->
+          val clean = if (account.provider == EmailProvider.GMAIL) value.replace(" ", "") else value
+          updateAll { it.copy(smtpPassword = clean) }
+        },
+    )
+  }
+  if (editServer) {
+    ServerDialog(
+        sample = sample,
+        onDismiss = { editServer = false },
+        onSave = { host, port, mode, user ->
+          updateAll { it.copy(smtpHost = host, smtpPort = port, encryptionMode = mode, smtpUser = user) }
+        },
+    )
+  }
+}
+
+@Composable
+private fun ServerDialog(
+    sample: EmailPreference,
+    onDismiss: () -> Unit,
+    onSave: (String, Int, SmtpEncryptionMode, String) -> Unit,
+) {
+  var host by rememberSaveable { mutableStateOf(sample.smtpHost) }
+  var port by rememberSaveable { mutableStateOf(sample.smtpPort.toString()) }
+  var mode by rememberSaveable { mutableStateOf(sample.encryptionMode) }
+  var user by rememberSaveable { mutableStateOf(sample.smtpUser) }
+  val valid = host.isNotBlank() && (port.toIntOrNull() ?: 0) in 1..65535 && user.isNotBlank()
   AlertDialog(
       onDismissRequest = onDismiss,
-      title = { Text(title) },
-      text = { Text(text) },
+      title = { Text("Server settings") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          OutlinedTextField(host, { host = it }, label = { Text("SMTP server") }, singleLine = true)
+          OutlinedTextField(
+              port,
+              { port = it.filter(Char::isDigit).take(5) },
+              label = { Text("Port") },
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          )
+          EncryptionMenu(value = mode, onSelect = { mode = it })
+          OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true)
+        }
+      },
       confirmButton = {
         TextButton(
+            enabled = valid,
             onClick = {
+              onSave(host.trim(), port.toInt(), mode, user.trim())
               onDismiss()
-              onConfirm()
             },
         ) {
-          Text(confirmLabel, color = MaterialTheme.colorScheme.error)
+          Text("Save")
         }
       },
       dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
   )
 }
 
-@Composable
-private fun PermissionCard(
-    title: String,
-    granted: Boolean,
-    required: Boolean = true,
-    action: String,
-    onRequest: () -> Unit,
-    description: String? = null,
-) {
-  Card(
-      modifier = Modifier.fillMaxWidth(),
-      colors =
-          CardDefaults.cardColors(
-              containerColor =
-                  when {
-                    granted -> MaterialTheme.colorScheme.primaryContainer
-                    required -> MaterialTheme.colorScheme.errorContainer
-                    else -> MaterialTheme.colorScheme.surfaceVariant
-                  },
-          ),
-  ) {
-    Column(modifier = Modifier.padding(12.dp)) {
-      Text(
-          text =
-              when {
-                granted -> "✓ $title"
-                required -> "✗ $title"
-                else -> "$title (optional)"
-              },
-          style = MaterialTheme.typography.titleSmall)
-      if (!granted) {
-        description?.let {
-          Text(
-              it,
-              style = MaterialTheme.typography.bodySmall,
-              modifier = Modifier.padding(top = 4.dp))
-        }
-        Button(onClick = onRequest, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-          Text(action)
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun OutputSimFields(
-    inputs: List<SimInput>,
-    availableSims: List<AvailableSim>,
-    onUpdate: (List<SimInput>) -> Unit,
-) {
-  if (availableSims.isEmpty()) return
-
-  availableSims.forEachIndexed { index, sim ->
-    val current = inputs.firstOrNull { it.slotIndex == sim.slotIndex }
-    if (index > 0) HorizontalDivider()
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Column(modifier = Modifier.weight(1f)) {
-        Text(sim.label, style = MaterialTheme.typography.bodyLarge)
-        Text("SIM slot ${sim.slotIndex + 1}", style = MaterialTheme.typography.bodySmall)
-      }
-      Switch(
-          checked = current?.enabled ?: true,
-          onCheckedChange = { enabled ->
-            onUpdate(
-                availableSims.map { available ->
-                  val old = inputs.firstOrNull { it.slotIndex == available.slotIndex }
-                  SimInput(
-                      id = old?.id ?: "slot-${available.slotIndex}",
-                      slotIndex = available.slotIndex,
-                      subscriptionId = available.subscriptionId,
-                      label = available.label,
-                      enabled =
-                          if (available.slotIndex == sim.slotIndex) enabled
-                          else old?.enabled ?: true,
-                  )
-                },
-            )
-          },
-      )
-    }
-  }
-}
-
-@Composable
-private fun EmailCards(
-    context: Context,
-    emails: List<EmailPreference>,
-    availableSims: List<AvailableSim>,
-    onUpdate: (String, (EmailPreference) -> EmailPreference) -> Unit,
-    onRemove: (String) -> Unit,
-) {
-  emails.forEachIndexed { index, email ->
-    key(email.id) {
-      SenderCard(
-          id = email.id,
-          label = "SMTP ${index + 1}",
-          enabled = email.enabled,
-          incomplete = !email.isConfigured(),
-          onEnabled = { enabled ->
-            onUpdate(email.id) { current -> current.copy(enabled = enabled) }
-          },
-          onRemove = { onRemove(email.id) },
-      ) {
-        EmailFields(context, email, availableSims, onUpdate)
-      }
-    }
-  }
-}
-
-@Composable
-private fun AddOutputMenu(
-    onAddEmail: () -> Unit,
-) {
-  var expanded by rememberSaveable { mutableStateOf(false) }
-  Box(modifier = Modifier.fillMaxWidth()) {
-    OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-      Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text("Add...")
-        Icon(
-            imageVector = if (expanded) Icons.Default.ChevronLeft else Icons.Default.ChevronRight,
-            contentDescription = null,
-            modifier = Modifier.rotate(90f),
-        )
-      }
-    }
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = { expanded = false },
-        modifier = Modifier.fillMaxWidth(0.9f),
-    ) {
-      DropdownMenuItem(
-          text = { Text("Email sender") },
-          onClick = {
-            expanded = false
-            onAddEmail()
-          },
-      )
-    }
-  }
-}
-
-@Composable
-private fun SenderCard(
-    id: String,
-    label: String,
-    enabled: Boolean,
-    incomplete: Boolean,
-    onEnabled: (Boolean) -> Unit,
-    onRemove: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-  var expanded by rememberSaveable(id) { mutableStateOf(false) }
-  var confirmRemove by rememberSaveable(id) { mutableStateOf(false) }
-  Card(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-    Column(modifier = Modifier.padding(12.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Switch(checked = enabled, onCheckedChange = onEnabled)
-        Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
-          Text(label, style = MaterialTheme.typography.titleMedium)
-          if (incomplete) {
-            Text(
-                "Incomplete",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall)
-          }
-        }
-        IconButton(onClick = { confirmRemove = true }) {
-          Icon(
-              Icons.Default.Delete,
-              contentDescription = "Discard $label",
-              tint = MaterialTheme.colorScheme.error,
-          )
-        }
-        IconButton(onClick = { expanded = !expanded }) {
-          Icon(
-              imageVector = if (expanded) Icons.Default.ChevronLeft else Icons.Default.ChevronRight,
-              contentDescription = if (expanded) "Collapse $label" else "Expand $label",
-              modifier = Modifier.rotate(90f),
-          )
-        }
-      }
-      if (expanded) {
-        Column(verticalArrangement = Arrangement.spacedBy(settingsSpacing)) { content() }
-      }
-    }
-  }
-  if (confirmRemove) {
-    ConfirmDialog(
-        title = "Remove $label?",
-        text = "This removes $label and its settings.",
-        confirmLabel = "Remove",
-        onConfirm = onRemove,
-        onDismiss = { confirmRemove = false },
-    )
-  }
-}
-
-@Composable
-private fun TextField(
-    state: MutableState<String>,
-    label: String,
-    keyboardOptions: KeyboardOptions = KeyboardOptions(),
-    onValueChange: (String) -> Unit,
-) {
-  OutlinedTextField(
-      value = state.value,
-      onValueChange = onValueChange,
-      label = { Text(label) },
-      singleLine = true,
-      keyboardOptions = keyboardOptions,
-      modifier = Modifier.fillMaxWidth(),
-  )
-}
-
-@Composable
-private fun EmailFields(
-    context: Context,
-    email: EmailPreference,
-    availableSims: List<AvailableSim>,
-    onUpdate: (String, (EmailPreference) -> EmailPreference) -> Unit,
-) {
-  val recipient =
-      rememberPreferenceTextState(email.emailTo) { value ->
-        onUpdate(email.id) { it.copy(emailTo = value) }
-      }
-  val host =
-      rememberPreferenceTextState(email.smtpHost) { value ->
-        onUpdate(email.id) { it.copy(smtpHost = value) }
-      }
-  val port =
-      rememberPreferenceTextState(email.smtpPort.toString()) { value ->
-        value.toIntOrNull()?.let { onUpdate(email.id) { current -> current.copy(smtpPort = it) } }
-      }
-  val user =
-      rememberPreferenceTextState(email.smtpUser) { value ->
-        onUpdate(email.id) { it.copy(smtpUser = value) }
-      }
-  val password =
-      rememberPreferenceTextState(email.smtpPassword) { value ->
-        onUpdate(email.id) { it.copy(smtpPassword = value) }
-      }
-  val from =
-      rememberPreferenceTextState(email.fromEmail) { value ->
-        onUpdate(email.id) { it.copy(fromEmail = value) }
-      }
-
-  val portNumber = port.value.toIntOrNull()
-  val warningText =
-      when {
-        email.encryptionMode == SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE ->
-            "Warning: No encryption selected. This may expose credentials and email content."
-        portNumber == 465 &&
-            email.encryptionMode != SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_SMTPS ->
-            "Warning: Port 465 is typically used with SMTPS (SSL/TLS)."
-        portNumber != null &&
-            portNumber != 465 &&
-            email.encryptionMode == SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_SMTPS ->
-            "Warning: SMTPS (SSL/TLS) typically uses port 465."
-        else -> null
-      }
-
-  OutputSimFields(
-      inputs = email.inputs,
-      availableSims = availableSims,
-      onUpdate = { inputs -> onUpdate(email.id) { it.copy(inputs = inputs) } },
-  )
-  TextField(host, "SMTP Host") { host.value = it }
-  TextField(
-      port,
-      "SMTP Port",
-      onValueChange = { port.value = it },
-      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-  )
-  EncryptionMenu(
-      value = email.encryptionMode,
-      onSelect = { mode -> onUpdate(email.id) { it.copy(encryptionMode = mode) } },
-  )
-  if (warningText != null) {
-    Text(
-        text = warningText,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
-    )
-  }
-  TextField(user, "SMTP Username") { user.value = it }
-  if (email.smtpHost.contains("gmail", ignoreCase = true) &&
-      user.value.isNotBlank() &&
-      user.value != from.value) {
-    Text(
-        text =
-            "Warning: For Gmail, the SMTP username should be your full email address (same as From Email Address).",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
-    )
-  }
-  OutlinedTextField(
-      value = password.value,
-      onValueChange = { password.value = it },
-      label = { Text("SMTP Password") },
-      singleLine = true,
-      visualTransformation = PasswordVisualTransformation(),
-      modifier = Modifier.fillMaxWidth(),
-  )
-  if (email.smtpHost.contains("gmail", ignoreCase = true) &&
-      password.value.replace(" ", "").length != 16) {
-    Text(
-        text =
-            "Your 16-digit Google \"App password\" needs to be entered, not your Google Account password.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
-    )
-    Text(
-        text = "Generate App Password",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.primary,
-        textDecoration = TextDecoration.Underline,
-        modifier =
-            Modifier.clickable {
-              context.startActivity(
-                  Intent(
-                      Intent.ACTION_VIEW, Uri.parse("https://myaccount.google.com/apppasswords")))
-            },
-    )
-  }
-  TextField(
-      from,
-      "From Email Address",
-      onValueChange = { from.value = it },
-      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-  )
-  TextField(
-      recipient,
-      "To Email Address",
-      onValueChange = { recipient.value = it },
-      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-  )
-  PgpFields(context, email, onUpdate)
-}
-
-@Composable
-private fun PgpFields(
-    context: Context,
-    email: EmailPreference,
-    onUpdate: (String, (EmailPreference) -> EmailPreference) -> Unit,
-) {
-  val enabled = email.pgpMode == PgpMode.PGP_MODE_SIGN_AND_ENCRYPT
-  Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Column(modifier = Modifier.weight(1f)) {
-      Text("Sign and encrypt with OpenPGP", style = MaterialTheme.typography.bodyLarge)
-      Text(
-          "End-to-end encryption through an OpenPGP app such as OpenKeychain, decrypted and " +
-              "verified by Thunderbird",
-          style = MaterialTheme.typography.bodySmall,
-      )
-    }
-    Switch(
-        checked = enabled,
-        onCheckedChange = { on ->
-          // Like Thunderbird: with exactly one OpenPGP app installed, pick it; otherwise ask.
-          val only = findOpenPgpProviders(context).singleOrNull()?.packageName
-          onUpdate(email.id) {
-            if (!on) it.copy(pgpMode = PgpMode.PGP_MODE_OFF)
-            else
-                it.copy(
-                    pgpMode = PgpMode.PGP_MODE_SIGN_AND_ENCRYPT,
-                    pgpProvider = it.pgpProvider.ifBlank { only ?: "" },
-                )
-          }
-        },
-    )
-  }
-  if (enabled) OpenPgpAppFields(context, email, onUpdate)
-}
+// ---------------------------------------------------------------------------------------------
+// PGP app and keys
+// ---------------------------------------------------------------------------------------------
 
 private enum class OpenPgpStep {
   RECIPIENT,
@@ -693,10 +1211,11 @@ private enum class OpenPgpStep {
 }
 
 @Composable
-private fun OpenPgpAppFields(
+private fun ColumnScope.PgpRows(
     context: Context,
     email: EmailPreference,
-    onUpdate: (String, (EmailPreference) -> EmailPreference) -> Unit,
+    onUpdate: ((EmailPreference) -> EmailPreference) -> Unit,
+    onShowInfo: () -> Unit,
 ) {
   val scope = rememberCoroutineScope()
   var providers by remember { mutableStateOf(findOpenPgpProviders(context)) }
@@ -704,6 +1223,7 @@ private fun OpenPgpAppFields(
   var status by remember { mutableStateOf<String?>(null) }
   var statusIsError by remember { mutableStateOf(true) }
   var pendingStep by remember { mutableStateOf<OpenPgpStep?>(null) }
+  var choosingApp by remember { mutableStateOf(false) }
   lateinit var launcher: ActivityResultLauncher<IntentSenderRequest>
 
   fun <T> handle(step: OpenPgpStep, result: OpenPgpResult<T>, onDone: (T) -> Unit) {
@@ -725,11 +1245,11 @@ private fun OpenPgpAppFields(
             when (step) {
               OpenPgpStep.RECIPIENT ->
                   handle(step, selectRecipientKeys(context, provider, previous)) { ids ->
-                    onUpdate(target.id) { it.copy(pgpKeyIds = ids) }
+                    onUpdate { it.copy(pgpKeyIds = ids) }
                   }
               OpenPgpStep.SIGNER ->
                   handle(step, selectSigningKey(context, provider, previous)) { id ->
-                    onUpdate(target.id) { it.copy(pgpSignKeyId = id) }
+                    onUpdate { it.copy(pgpSignKeyId = id) }
                   }
               OpenPgpStep.CHECK ->
                   handle(
@@ -763,188 +1283,528 @@ private fun OpenPgpAppFields(
         pendingStep = null
         val data = result.data
         if (result.resultCode != android.app.Activity.RESULT_OK || data == null) {
-          status = "Cancelled in the OpenPGP app."
+          status = "Cancelled in the PGP app."
           statusIsError = true
           return@rememberLauncherForActivityResult
         }
         attempt(step, data)
       }
 
+  RowDivider()
   if (providers.isEmpty()) {
-    Text(
-        text =
-            "No OpenPGP app is installed. Install one, for example OpenKeychain from F-Droid, " +
-                "then tap \"Check again\".",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
-    )
-    Text(
-        text = "Get OpenKeychain",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.primary,
-        textDecoration = TextDecoration.Underline,
-        modifier =
-            Modifier.clickable {
-              context.startActivity(
-                  Intent(
-                      Intent.ACTION_VIEW,
-                      Uri.parse("https://f-droid.org/packages/$OPENKEYCHAIN_PACKAGE/")))
-            },
-    )
-    OutlinedButton(
-        onClick = {
-          providers = findOpenPgpProviders(context)
-          providers.singleOrNull()?.let { only ->
-            onUpdate(email.id) { it.copy(pgpProvider = it.pgpProvider.ifBlank { only.packageName }) }
+    ListItem(
+        colors = transparentListItem(),
+        headlineContent = { Text("No PGP app installed", color = MaterialTheme.colorScheme.error) },
+        supportingContent = { Text("Install one, then check again.") },
+        trailingContent = {
+          Row {
+            TextButton(onClick = onShowInfo) { Text("Which?") }
+            TextButton(
+                onClick = {
+                  providers = findOpenPgpProviders(context)
+                  providers.singleOrNull()?.let { only ->
+                    onUpdate { it.copy(pgpProvider = it.pgpProvider.ifBlank { only.packageName }) }
+                  }
+                }) {
+                  Text("Check")
+                }
           }
         },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-      Text("Check again")
-    }
-    return
-  }
-
-  OpenPgpProviderMenu(
-      providers = providers,
-      selected = email.pgpProvider,
-      onOpen = { providers = findOpenPgpProviders(context) },
-      onSelect = { chosen ->
-        status = null
-        onUpdate(email.id) {
-          if (it.pgpProvider == chosen) it
-          // Key IDs belong to the app that holds the keys, so a new app means choosing again.
-          else it.copy(pgpProvider = chosen, pgpKeyIds = emptyList(), pgpSignKeyId = 0L)
-        }
-      },
-  )
-  if (email.pgpProvider.isBlank()) {
-    Text(
-        text = "Choose which OpenPGP app signs and encrypts.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
-    )
-    return
-  }
-  if (providers.none { it.packageName == email.pgpProvider }) {
-    Text(
-        text =
-            "The chosen OpenPGP app (${email.pgpProvider}) is not installed, so nothing is " +
-                "sent. Reinstall it or choose another app.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
     )
     return
   }
 
-  KeyLine(
-      label = "Recipient key",
-      value = email.pgpKeyIds.takeIf { it.isNotEmpty() }?.joinToString { formatKeyId(it) },
-  )
-  OutlinedButton(
-      onClick = { attempt(OpenPgpStep.RECIPIENT) },
-      modifier = Modifier.fillMaxWidth(),
-  ) {
-    Text(if (email.pgpKeyIds.isEmpty()) "Choose recipient key" else "Change recipient key")
-  }
-  KeyLine(
-      label = "Signing key (this phone)",
-      value = email.pgpSignKeyId.takeIf { it != 0L }?.let { formatKeyId(it) },
-  )
-  OutlinedButton(
-      onClick = { attempt(OpenPgpStep.SIGNER) },
-      modifier = Modifier.fillMaxWidth(),
-  ) {
-    Text(if (email.pgpSignKeyId == 0L) "Choose signing key" else "Change signing key")
-  }
-  Button(
-      onClick = { attempt(OpenPgpStep.CHECK) },
-      enabled = email.isPgpConfigured(),
-      modifier = Modifier.fillMaxWidth(),
-  ) {
-    Text("Check encryption")
-  }
-  status?.let {
-    Text(
-        text = it,
-        style = MaterialTheme.typography.bodySmall,
-        color =
-            if (statusIsError) MaterialTheme.colorScheme.error
-            else MaterialTheme.colorScheme.primary,
-    )
-  }
-  Text(
-      text =
-          "The subject is always \"$ENCRYPTED_SUBJECT\"; the sender, time and text are only in " +
-              "the encrypted part. If the OpenPGP app cannot sign and encrypt, nothing is sent. " +
-              "If the signing key has a passphrase, the app only remembers it for a while; " +
-              "after that SMS are not sent until you tap \"Check encryption\" again. A key made " +
-              "just for this phone, without a passphrase, avoids this.",
-      style = MaterialTheme.typography.bodySmall,
-  )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun OpenPgpProviderMenu(
-    providers: List<OpenPgpProvider>,
-    selected: String,
-    onOpen: () -> Unit,
-    onSelect: (String) -> Unit,
-) {
-  var expanded by rememberSaveable { mutableStateOf(false) }
-  val label =
-      when {
-        selected.isBlank() -> "Choose an app"
-        else -> providers.firstOrNull { it.packageName == selected }?.label ?: selected
-      }
-  ExposedDropdownMenuBox(
-      expanded = expanded,
-      onExpandedChange = {
-        if (!expanded) onOpen()
-        expanded = !expanded
-      },
-      modifier = Modifier.fillMaxWidth(),
-  ) {
-    OutlinedTextField(
-        value = label,
-        onValueChange = {},
-        readOnly = true,
-        singleLine = true,
-        label = { Text("OpenPGP app") },
-        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-        modifier =
-            Modifier.menuAnchor(
-                    type = ExposedDropdownMenuAnchorType.PrimaryNotEditable,
-                    enabled = true,
-                )
-                .fillMaxWidth(),
-    )
-    ExposedDropdownMenu(
-        expanded = expanded,
-        onDismissRequest = { expanded = false },
-    ) {
-      providers.forEach { provider ->
-        DropdownMenuItem(
-            text = { Text(provider.label) },
-            onClick = {
-              expanded = false
-              onSelect(provider.packageName)
+  val appLabel = providers.firstOrNull { it.packageName == email.pgpProvider }?.label
+  ListItem(
+      modifier =
+          Modifier.clickable {
+            providers = findOpenPgpProviders(context)
+            choosingApp = true
+          },
+      colors = transparentListItem(),
+      headlineContent = { Text("PGP app") },
+      supportingContent = {
+        Text(
+            when {
+              email.pgpProvider.isBlank() -> "Choose an app"
+              appLabel == null -> "Not installed any more"
+              else -> appLabel
             },
+            color =
+                if (appLabel == null) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      },
+      trailingContent = { Chevron() },
+  )
+  if (appLabel != null) {
+    RowDivider()
+    ListItem(
+        modifier = Modifier.clickable { attempt(OpenPgpStep.RECIPIENT) },
+        colors = transparentListItem(),
+        headlineContent = { Text("Recipient key") },
+        supportingContent = {
+          Column {
+            Text(
+                email.pgpKeyIds.takeIf { it.isNotEmpty() }?.joinToString { formatKeyId(it) }
+                    ?: "Not chosen",
+                color =
+                    if (email.pgpKeyIds.isEmpty()) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            KeyHint(
+                "Public key of ${email.emailTo.ifBlank { "the recipient" }}, so only they can " +
+                    "read the SMS.")
+          }
+        },
+        trailingContent = { Chevron() },
+    )
+    RowDivider()
+    ListItem(
+        modifier = Modifier.clickable { attempt(OpenPgpStep.SIGNER) },
+        colors = transparentListItem(),
+        headlineContent = { Text("Signing key") },
+        supportingContent = {
+          Column {
+            Text(
+                email.pgpSignKeyId.takeIf { it != 0L }?.let { formatKeyId(it) } ?: "Not chosen",
+                color =
+                    if (email.pgpSignKeyId == 0L) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            KeyHint(
+                "Your private key, ideally for ${email.senderAddress().ifBlank { "the sender" }}" +
+                    ", so the recipient knows the SMS came from you.")
+          }
+        },
+        trailingContent = { Chevron() },
+    )
+    if (email.isPgpConfigured()) {
+      RowDivider()
+      ListItem(
+          colors = transparentListItem(),
+          headlineContent = {
+            Text(status ?: "Check that signing and encryption work")
+          },
+          supportingContent = null,
+          trailingContent = { TextButton(onClick = { attempt(OpenPgpStep.CHECK) }) { Text("Check") } },
+          modifier = Modifier,
+      )
+    } else {
+      status?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
       }
     }
+    if (status != null && email.isPgpConfigured() && statusIsError) {
+      Text(
+          status.orEmpty(),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.error,
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+      )
+    }
+  }
+
+  if (choosingApp) {
+    ChoiceDialog(
+        title = "PGP app",
+        options = providers,
+        label = OpenPgpProvider::label,
+        selected = providers.firstOrNull { it.packageName == email.pgpProvider },
+        onDismiss = { choosingApp = false },
+        onSelect = { chosen ->
+          status = null
+          onUpdate {
+            if (it.pgpProvider == chosen.packageName) it
+            // Key IDs belong to the app that holds the keys, so a new app means choosing again.
+            else it.copy(pgpProvider = chosen.packageName, pgpKeyIds = emptyList(), pgpSignKeyId = 0L)
+          }
+        },
+    )
   }
 }
 
 @Composable
-private fun KeyLine(label: String, value: String?) {
+private fun KeyHint(text: String) {
+  // A quiet hint: smaller and lighter than the key it explains.
   Text(
-      text = "$label: ${value ?: "not chosen"}",
-      style = MaterialTheme.typography.bodySmall,
-      color =
-          if (value == null) MaterialTheme.colorScheme.error
-          else MaterialTheme.colorScheme.onSurface,
+      text,
+      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+      color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+      modifier = Modifier.padding(top = 4.dp),
+  )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Building blocks
+// ---------------------------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun JourneyScaffold(
+    title: String,
+    progress: String,
+    onBack: () -> Unit,
+    primaryLabel: String,
+    primaryEnabled: Boolean,
+    onPrimary: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+  Scaffold(
+      topBar = {
+        TopAppBar(
+            title = { Text(title) },
+            navigationIcon = {
+              IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+              }
+            },
+            actions = {
+              Text(
+                  progress,
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.padding(end = 16.dp),
+              )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = pageBackground()),
+        )
+      },
+      bottomBar = {
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .background(pageBackground())
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)) {
+              Button(
+                  onClick = onPrimary,
+                  enabled = primaryEnabled,
+                  modifier = Modifier.fillMaxWidth().height(52.dp),
+              ) {
+                Text(primaryLabel)
+              }
+            }
+      },
+      containerColor = pageBackground(),
+  ) { padding ->
+    Column(
+        modifier =
+            Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+        content = content,
+    )
+  }
+}
+
+@Composable
+private fun PageHeading(title: String, text: String) {
+  Text(
+      title,
+      style = MaterialTheme.typography.headlineMedium,
+      modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+  )
+  Text(
+      text,
+      style = MaterialTheme.typography.bodyLarge,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+  )
+}
+
+@Composable
+private fun SectionHeader(text: String) {
+  Text(
+      text = text,
+      style = MaterialTheme.typography.labelLarge,
+      fontWeight = FontWeight.SemiBold,
+      color = MaterialTheme.colorScheme.primary,
+      modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp),
+  )
+}
+
+@Composable
+private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
+  Card(
+      modifier = Modifier.fillMaxWidth(),
+      shape = RoundedCornerShape(24.dp),
+      colors = CardDefaults.cardColors(containerColor = cardBackground()),
+  ) {
+    Column(modifier = Modifier.padding(vertical = 4.dp), content = content)
+  }
+}
+
+@Composable
+private fun RowDivider() {
+  HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+}
+
+@Composable
+private fun Chevron() {
+  Icon(
+      Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+      contentDescription = null,
+      tint = MaterialTheme.colorScheme.onSurfaceVariant,
+  )
+}
+
+@Composable private fun transparentListItem() = ListItemDefaults.colors(containerColor = Color.Transparent)
+
+private enum class StepTint {
+  BLUE,
+  GREEN,
+  GREY,
+}
+
+@Composable
+private fun tintColors(tint: StepTint): Pair<Color, Color> {
+  val dark = isSystemInDarkTheme()
+  return when (tint) {
+    StepTint.BLUE ->
+        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    StepTint.GREEN ->
+        if (dark) Color(0xFF1E4D33) to Color(0xFFA6E9C0) else Color(0xFFDDF3E4) to Color(0xFF1E7A43)
+    StepTint.GREY ->
+        MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+  }
+}
+
+@Composable
+private fun LetterAvatar(text: String, tint: StepTint) {
+  val (bg, fg) = tintColors(tint)
+  Box(
+      modifier = Modifier.size(40.dp).background(bg, CircleShape),
+      contentAlignment = Alignment.Center,
+  ) {
+    Text(
+        text.trim().firstOrNull()?.uppercase() ?: "?",
+        color = fg,
+        fontWeight = FontWeight.SemiBold,
+    )
+  }
+}
+
+@Composable
+private fun StepRow(number: Int, tint: StepTint, title: String, text: String, optional: Boolean = false) {
+  ListItem(
+      colors = transparentListItem(),
+      leadingContent = { LetterAvatar(number.toString(), tint) },
+      headlineContent = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(title)
+          if (optional) {
+            Text(
+                " · optional",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      },
+      supportingContent = { Text(text) },
+  )
+}
+
+private enum class BannerTone {
+  OK,
+  WARN,
+  ERROR,
+  NEUTRAL,
+}
+
+@Composable
+private fun Banner(
+    tone: BannerTone,
+    title: String,
+    text: String?,
+    action: String? = null,
+    onAction: () -> Unit = {},
+) {
+  val dark = isSystemInDarkTheme()
+  val (bg, fg) =
+      when (tone) {
+        BannerTone.OK ->
+            if (dark) Color(0xFF173D28) to Color(0xFFA6E9C0) else Color(0xFFDDF3E4) to Color(0xFF1E7A43)
+        BannerTone.WARN ->
+            if (dark) Color(0xFF453411) to Color(0xFFF5D38A) else Color(0xFFFFF1D2) to Color(0xFF7A5200)
+        BannerTone.ERROR ->
+            MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        BannerTone.NEUTRAL -> cardBackground() to MaterialTheme.colorScheme.onSurface
+      }
+  Card(
+      modifier = Modifier.fillMaxWidth(),
+      shape = RoundedCornerShape(24.dp),
+      colors = CardDefaults.cardColors(containerColor = bg, contentColor = fg),
+  ) {
+    Row(
+        modifier = Modifier.padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (tone == BannerTone.OK) {
+        Box(Modifier.size(9.dp).background(fg, CircleShape))
+        Spacer(Modifier.size(10.dp))
+      }
+      Column(modifier = Modifier.weight(1f)) {
+        Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+        text?.let {
+          Text(
+              it,
+              style = MaterialTheme.typography.bodySmall,
+              color = if (tone == BannerTone.NEUTRAL) MaterialTheme.colorScheme.onSurfaceVariant else fg,
+              modifier = Modifier.padding(top = 2.dp),
+          )
+        }
+      }
+      if (action != null) {
+        if (tone == BannerTone.NEUTRAL) {
+          TextButton(onClick = onAction) { Text(action) }
+        } else {
+          Button(onClick = onAction) { Text(action) }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun pageBackground(): Color = MaterialTheme.colorScheme.surfaceContainerLow
+
+@Composable private fun cardBackground(): Color = MaterialTheme.colorScheme.surfaceContainerLowest
+
+@Composable
+private fun PasswordField(value: String, onValueChange: (String) -> Unit, label: String) {
+  var visible by rememberSaveable { mutableStateOf(false) }
+  OutlinedTextField(
+      value = value,
+      onValueChange = onValueChange,
+      label = { Text(label) },
+      singleLine = true,
+      visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+      trailingIcon = {
+        IconButton(onClick = { visible = !visible }) {
+          Icon(
+              if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+              contentDescription = if (visible) "Hide password" else "Show password",
+          )
+        }
+      },
+      modifier = Modifier.fillMaxWidth(),
+  )
+}
+
+@Composable
+private fun TextInputDialog(
+    title: String,
+    label: String,
+    initial: String,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    password: Boolean = false,
+    isValid: (String) -> Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+  var value by rememberSaveable { mutableStateOf(initial) }
+  AlertDialog(
+      onDismissRequest = onDismiss,
+      title = { Text(title) },
+      text = {
+        if (password) {
+          PasswordField(value, { value = it }, label)
+        } else {
+          OutlinedTextField(
+              value = value,
+              onValueChange = { value = it },
+              label = { Text(label) },
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+              modifier = Modifier.fillMaxWidth(),
+          )
+        }
+      },
+      confirmButton = {
+        TextButton(
+            enabled = isValid(value),
+            onClick = {
+              onSave(value)
+              onDismiss()
+            },
+        ) {
+          Text("Save")
+        }
+      },
+      dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+  )
+}
+
+@Composable
+private fun <T> ChoiceDialog(
+    title: String,
+    options: List<T>,
+    label: (T) -> String,
+    selected: T?,
+    onDismiss: () -> Unit,
+    onSelect: (T) -> Unit,
+) {
+  AlertDialog(
+      onDismissRequest = onDismiss,
+      title = { Text(title) },
+      text = {
+        Column {
+          options.forEach { option ->
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .clickable {
+                          onSelect(option)
+                          onDismiss()
+                        }
+                        .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+              RadioButton(selected = option == selected, onClick = null)
+              Spacer(Modifier.size(12.dp))
+              Text(label(option))
+            }
+          }
+        }
+      },
+      confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+  )
+}
+
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+  AlertDialog(
+      onDismissRequest = onDismiss,
+      title = { Text(title) },
+      text = { Text(text) },
+      confirmButton = {
+        TextButton(
+            onClick = {
+              onDismiss()
+              onConfirm()
+            },
+        ) {
+          Text(confirmLabel, color = MaterialTheme.colorScheme.error)
+        }
+      },
+      dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
   )
 }
 
@@ -965,13 +1825,10 @@ private fun EncryptionMenu(
         onValueChange = {},
         readOnly = true,
         singleLine = true,
-        label = { Text("Encryption") },
+        label = { Text("Connection security") },
         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
         modifier =
-            Modifier.menuAnchor(
-                    type = ExposedDropdownMenuAnchorType.PrimaryNotEditable,
-                    enabled = true,
-                )
+            Modifier.menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
                 .fillMaxWidth(),
     )
     ExposedDropdownMenu(
@@ -996,28 +1853,9 @@ private fun EncryptionMenu(
   }
 }
 
-@Composable
-private fun rememberPreferenceTextState(
-    storedValue: String,
-    debounceMillis: Long = 500L,
-    onPersist: suspend (String) -> Unit,
-): MutableState<String> {
-  val inputState = rememberSaveable { mutableStateOf(storedValue) }
-  LaunchedEffect(storedValue) {
-    if (storedValue != inputState.value) inputState.value = storedValue
-  }
-  LaunchedEffect(inputState.value, storedValue) {
-    val currentValue = inputState.value
-    if (currentValue == storedValue) return@LaunchedEffect
-    delay(debounceMillis)
-    if (currentValue == inputState.value && currentValue != storedValue) onPersist(currentValue)
-  }
-  return inputState
-}
-
 private fun SmtpEncryptionMode.label(): String =
     when (this) {
-      SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_SMTPS -> "SMTPS (SSL/TLS)"
+      SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_SMTPS -> "SSL/TLS"
       SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE -> "None"
       else -> "STARTTLS"
     }

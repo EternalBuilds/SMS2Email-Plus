@@ -21,17 +21,8 @@ import kotlinx.coroutines.flow.map
 internal const val DEFAULT_EMAIL_ID = "default-smtp"
 internal const val DEFAULT_MATRIX_ID = "default-matrix"
 
-internal val initialPreferences =
-    Preferences.newBuilder()
-        .addEmails(
-            EmailProto.newBuilder()
-                .setId(DEFAULT_EMAIL_ID)
-                .setEnabled(true)
-                .setSmtpHost("smtp.gmail.com")
-                .setSmtpPort(465)
-                .setEncryptionMode(SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_SMTPS)
-                .build())
-        .build()
+// A fresh install starts with no forward; the user adds one from the home screen.
+internal val initialPreferences: Preferences = Preferences.getDefaultInstance()
 
 internal fun Preferences.isInitialPreferences() =
     emailsCount == 1 &&
@@ -47,6 +38,7 @@ private val Context.preferencesDataStore: DataStore<Preferences> by
           listOf(
               LegacySmtpPreferencesMigration(context),
               LegacyPreferencesMigration,
+              DropUntouchedDefaultEmailMigration,
               // Last, so passwords written by the migrations above are encrypted too.
               EncryptSmtpPasswordsMigration,
           )
@@ -96,6 +88,21 @@ suspend fun updateEmail(
           prefs.emailsList.map { old ->
             val email = old.toModel()
             if (email.id == id) update(email).toProto() else old
+          }
+      prefs.toBuilder().clearEmails().addAllEmails(emails).build()
+    }
+
+/** Applies [update] to every forward [matches] accepts, for example all forwards of one account. */
+suspend fun updateEmails(
+    context: Context,
+    matches: (EmailPreference) -> Boolean,
+    update: (EmailPreference) -> EmailPreference,
+) =
+    update(context) { prefs ->
+      val emails =
+          prefs.emailsList.map { old ->
+            val email = old.toModel()
+            if (matches(email)) update(email).toProto() else old
           }
       prefs.toBuilder().clearEmails().addAllEmails(emails).build()
     }

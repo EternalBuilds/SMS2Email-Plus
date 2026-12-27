@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Single-colour version for Android's themed icons (only alpha counts). Same centring. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="56.5" android:pivotY="52.25" android:scaleX="0.84" android:scaleY="0.84" android:translateX="-2.5" android:translateY="1.75">
+        <path android:fillColor="#FF000000" android:fillType="evenOdd"
+            android:pathData="M35,32h21a5,5 0,0 1,5 5v19a5,5 0,0 1,-5 5H44l-9,8V61a5,5 0,0 1,-5 -5V37a5,5 0,0 1,5 -5zM37.75,40h12.5a1.75,1.75 0,0 1,0 3.5h-12.5a1.75,1.75 0,0 1,0 -3.5zM37.75,48h16.5a1.75,1.75 0,0 1,0 3.5h-16.5a1.75,1.75 0,0 1,0 -3.5z" />
+        <path android:strokeColor="#FF000000" android:strokeWidth="3"
+            android:pathData="M53,54.5h18a4.5,4.5 0,0 1,4.5 4.5v11a4.5,4.5 0,0 1,-4.5 4.5h-18a4.5,4.5 0,0 1,-4.5 -4.5v-11a4.5,4.5 0,0 1,4.5 -4.5z" />
+        <path android:strokeColor="#FF000000" android:strokeWidth="3" android:strokeLineCap="round"
+            android:strokeLineJoin="round" android:pathData="M52,59l10,7.3 10,-7.3" />
+        <path android:fillColor="#FF000000" android:fillType="evenOdd"
+            android:pathData="M73,27a10,10 0,1 1,0 20a10,10 0,1 1,0 -20zM71.5,32.5h3v3h3v3h-3v3h-3v-3h-3v-3h3z" />
+    </group>
+</vector>

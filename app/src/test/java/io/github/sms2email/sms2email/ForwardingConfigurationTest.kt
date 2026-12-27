@@ -15,12 +15,11 @@ import org.junit.Test
 
 class ForwardingConfigurationTest {
   @Test
-  fun freshInstallationStartsWithOneEmailOutput() {
+  fun freshInstallationStartsWithNoForward() {
     val defaults = PreferencesSerializer.defaultValue
 
-    assertEquals(1, defaults.emailsCount)
+    assertEquals(0, defaults.emailsCount)
     assertEquals(0, defaults.matricesCount)
-    assertEquals("default-smtp", defaults.emailsList.single().id)
   }
 
   @Test
