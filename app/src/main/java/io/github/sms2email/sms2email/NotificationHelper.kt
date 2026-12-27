@@ -15,7 +15,7 @@ fun createNotificationChannel(context: Context) {
     val channel =
         NotificationChannel(
             NOTIFICATION_CHANNEL_ID,
-            "SMS2Email",
+            "SMS2Email+",
             NotificationManager.IMPORTANCE_LOW,
         )
     channel.description = "SMS forwarding status"

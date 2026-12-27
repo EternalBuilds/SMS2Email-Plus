@@ -134,7 +134,7 @@ suspend fun signAndEncryptInBackground(
       is OpenPgpResult.Done -> result.value
       is OpenPgpResult.NeedsUser ->
           throw OpenPgpException(
-              "The OpenPGP app needs you (passphrase or permission). Open SMS2Email and tap " +
+              "The OpenPGP app needs you (passphrase or permission). Open SMS2Email+ and tap " +
                   "\"Check encryption\".",
               result.pendingIntent,
           )

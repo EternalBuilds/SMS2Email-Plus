@@ -1,2 +1,8 @@
-SMS2Email forwards incoming SMS messages to a specified email address.
-This app is useful for users who need to access their SMS messages remotely.
+SMS2Email+ forwards incoming SMS messages to a specified email address.
+It is a fork of SMS2Email (https://github.com/SMS2Email/SMS2Email) with extra features:
+
+* Optional end-to-end OpenPGP signing and encryption of forwarded email, through any OpenPGP app on the phone such as OpenKeychain. Thunderbird decrypts and verifies it automatically.
+* With encryption on, the subject is just "SMS"; the sender, time and text are only inside the encrypted part, and nothing is sent if encryption fails.
+* No Matrix support, so the app is about a third of the size.
+
+SMS2Email+ installs next to the original SMS2Email app and does not share its settings.

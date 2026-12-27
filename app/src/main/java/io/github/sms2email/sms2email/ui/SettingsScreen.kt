@@ -121,7 +121,7 @@ fun SettingsScreen(
       verticalArrangement = Arrangement.spacedBy(settingsSpacing),
   ) {
     Text(
-        text = "SMS2Email",
+        text = "SMS2Email+",
         style = MaterialTheme.typography.headlineSmall,
     )
     Card(
@@ -132,7 +132,7 @@ fun SettingsScreen(
     ) {
       Text(
           text =
-              "SMS2Email automatically forwards received SMS to configured outputs, even if the app is closed.",
+              "SMS2Email+ automatically forwards received SMS to configured outputs, even if the app is closed.",
           style = MaterialTheme.typography.bodyLarge,
           modifier = Modifier.padding(12.dp),
           color = MaterialTheme.colorScheme.onSurfaceVariant,

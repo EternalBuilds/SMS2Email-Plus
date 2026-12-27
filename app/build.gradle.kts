@@ -24,12 +24,13 @@ android {
   compileSdk { version = release(37) }
 
   defaultConfig {
-    applicationId = "io.github.sms2email.sms2email"
+    // Own ID so SMS2Email+ installs next to the original SMS2Email app.
+    applicationId = "io.github.sms2emailplus"
     minSdk = 23
     targetSdk = 37
     versionCode = 54
-    versionName = "1.2.0"
-    base.archivesName = "SMS2Email-v" + versionName
+    versionName = "1.2.0-plus.1"
+    base.archivesName = "SMS2Email-Plus-v" + versionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

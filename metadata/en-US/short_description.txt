@@ -1,1 +1,1 @@
-Forwards SMS messages to SMTP (Email) server
+Forwards SMS to email, optionally signed and OpenPGP-encrypted
