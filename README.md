@@ -10,9 +10,13 @@ Forwards the SMS your phone receives to email, even when the app is closed.
 - **Brand-new UI:** set up a forward in three short steps, and see at a glance where your SMS go.
 - **PGP encryption:** optionally sign and encrypt every forwarded SMS with a PGP app on your phone, such as OpenKeychain.
 
-| 🌙                                                                        | ☀️                                                                         |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| ![Screenshot](metadata/en-US/images/phoneScreenshots/screenshot_dark.png) | ![Screenshot](metadata/en-US/images/phoneScreenshots/screenshot_light.png) |
+<p align="center">
+  <img src="metadata/en-US/images/phoneScreenshots/1_home_light.png" alt="Home" width="19%" />
+  <img src="metadata/en-US/images/phoneScreenshots/2_step1_new.png" alt="Add forward: send from" width="19%" />
+  <img src="metadata/en-US/images/phoneScreenshots/3_step3.png" alt="Add forward: options" width="19%" />
+  <img src="metadata/en-US/images/phoneScreenshots/4_forward_keys.png" alt="A forward with PGP encryption" width="19%" />
+  <img src="metadata/en-US/images/phoneScreenshots/5_home_dark.png" alt="Home in dark mode" width="19%" />
+</p>
 
 ## Download
 
