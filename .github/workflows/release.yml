@@ -39,6 +39,8 @@ jobs:
 
   release:
     name: Release
+    # Upstream's automatic release only runs in upstream. SMS2Email+ releases are made separately.
+    if: github.repository == 'SMS2Email/SMS2Email'
     # needs: test
     runs-on: ubuntu-latest
     environment:
