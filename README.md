@@ -1,9 +1,16 @@
-# SMS2Email+
+<div align="center">
+  <img src="metadata/en-US/images/icon.png" alt="SMS2Email+ icon" width="128" />
+  <h1>SMS2Email+</h1>
+  <p><strong>Forwards the SMS your phone receives to email, even when the app is closed, with optional PGP encryption.</strong></p>
+  <p>
+    <a href="https://github.com/SMS2EmailPlus/SMS2Email-Plus/releases/latest"><img src="https://img.shields.io/github/v/release/SMS2EmailPlus/SMS2Email-Plus?style=for-the-badge&logo=github&label=release" alt="Latest release" /></a>
+    <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 10+" />
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/SMS2EmailPlus/SMS2Email-Plus?style=for-the-badge" alt="License: Apache 2.0" /></a>
+  </p>
+</div>
 
 > [!NOTE]
-> An independent fork of [SMS2Email](https://github.com/SMS2Email/SMS2Email). It is not affiliated with the SMS2Email maintainers; all credit for the original app goes to them.
-
-Forwards the SMS your phone receives to email, even when the app is closed.
+> **Credit:** SMS2Email+ is an independent fork of [SMS2Email](https://github.com/SMS2Email/SMS2Email) by [34j](https://github.com/34j) and its contributors. The original app, including SMS forwarding and email sending, is their work, and all credit for it goes to them. SMS2Email+ is not affiliated with or endorsed by the SMS2Email maintainers. Please report problems with SMS2Email+ [here](https://github.com/SMS2EmailPlus/SMS2Email-Plus/issues), not upstream.
 
 ## What’s new
 
@@ -20,21 +27,35 @@ Forwards the SMS your phone receives to email, even when the app is closed.
 
 ## Download
 
-SMS2Email+ needs Android 10 or later.
+<p align="center">
+  <a href="https://sms2emailplus.github.io/FDroid/repo/"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="80" /></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/SMS2EmailPlus/SMS2Email-Plus"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54" /></a>
+  <a href="https://github.com/SMS2EmailPlus/SMS2Email-Plus/releases/latest"><img src="https://img.shields.io/badge/GitHub-Download%20APK-181717?style=for-the-badge&logo=github" alt="Download the APK from GitHub" height="40" /></a>
+</p>
 
-**F-Droid:** add the SMS2Email+ repository in F-Droid, Droid-ify or Neo Store (**Repositories -> +**), then install SMS2Email+ from it. Updates arrive there as soon as they're released.
+### F-Droid
 
-```
-https://sms2emailplus.github.io/FDroid/repo?fingerprint=40266435d93dcc5a08178034f78dc7554aebb77d9beddb9a6391e3ac6c272e9c
-```
+SMS2Email+ has its own F-Droid repository, so updates arrive as soon as they're released. In F-Droid, Droid-ify or Neo Store, open **Repositories**, tap **+**, and scan the QR code or paste the link.
 
-**GitHub:** download the APK from the [latest release](https://github.com/SMS2EmailPlus/SMS2Email-Plus/releases/latest).
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/images/fdroid-repo-qr.png" alt="QR code for the SMS2Email+ F-Droid repository" width="180" /></td>
+    <td>
+      <strong>Repository</strong><br />
+      <a href="https://sms2emailplus.github.io/FDroid/repo?fingerprint=40266435d93dcc5a08178034f78dc7554aebb77d9beddb9a6391e3ac6c272e9c"><code>https://sms2emailplus.github.io/FDroid/repo</code></a><br /><br />
+      <strong>Fingerprint (SHA-256)</strong><br />
+      <code>40266435D93DCC5A08178034F78DC7554AEBB77D9BEDDB9A6391E3AC6C272E9C</code>
+    </td>
+  </tr>
+</table>
 
-To build it yourself:
+On your phone, opening the repository link adds it directly.
 
-```bash
-./gradlew :app:assembleRelease
-```
+### Obtainium or GitHub
+
+[Obtainium](https://github.com/ImranR98/Obtainium) installs and updates SMS2Email+ straight from the GitHub releases. You can also download the APK from the [latest release](https://github.com/SMS2EmailPlus/SMS2Email-Plus/releases/latest) yourself.
+
+SMS2Email+ needs Android 10 or later and installs next to the original SMS2Email app.
 
 ## Verify a download
 
@@ -44,19 +65,26 @@ Official SMS2Email+ APKs are signed with this certificate (SHA-256):
 FF:E3:2B:AC:D4:A8:6D:E1:41:FC:86:C6:DF:4C:A1:F4:75:8C:3B:BF:06:D8:61:13:E7:35:C2:A3:7D:44:17:01
 ```
 
-Check an APK with `apksigner verify --print-certs SMS2Email-Plus-*.apk`. An APK signed with any other certificate is not from this project.
+Check an APK with `apksigner verify --print-certs SMS2Email-Plus-*.apk`, and a download with `shasum -a 256 -c SHA256SUMS` from the release. An APK signed with any other certificate is not from this project.
 
-## Release signing
+## Build it yourself
+
+```bash
+./gradlew :app:assembleRelease
+```
 
 Release builds are signed only when a keystore is configured outside this repo, in `~/.gradle/gradle.properties` (`sms2emailplus.storeFile`, `sms2emailplus.storePassword`, optional `sms2emailplus.keyAlias`) or the matching `SMS2EMAILPLUS_*` environment variables. APKs are signed with APK Signature Scheme v2 and v3.
 
-## Making a release
+<details>
+<summary><strong>Making a release</strong> (maintainers)</summary>
 
 1. Set `versionCode` and `versionName` in `app/build.gradle.kts` and write the highlights to `metadata/en-US/changelogs/<versionCode>.txt`. Commit both to `main`.
 2. Push a tag that matches the version name: `git tag v1.4.6-plus.2 && git push fork v1.4.6-plus.2`.
 3. Approve the waiting run of the **Release** workflow.
 
 The workflow checks the version, runs the tests, signs the APK in the protected `Release` environment, refuses any APK not signed with the certificate above, publishes the GitHub release with `SHA256SUMS` and a build attestation, and adds it to the [F-Droid repository](https://github.com/SMS2EmailPlus/FDroid).
+
+</details>
 
 ## License
 
