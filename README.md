@@ -28,9 +28,8 @@
 ## Download
 
 <p align="center">
-  <a href="https://sms2emailplus.github.io/FDroid/repo/"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="80" /></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/SMS2EmailPlus/SMS2Email-Plus"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54" /></a>
-  <a href="https://github.com/SMS2EmailPlus/SMS2Email-Plus/releases/latest"><img src="https://img.shields.io/badge/GitHub-Download%20APK-181717?style=for-the-badge&logo=github" alt="Download the APK from GitHub" height="40" /></a>
+  <a href="https://sms2emailplus.github.io/FDroid/repo/"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="80" align="center" /></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/SMS2EmailPlus/SMS2Email-Plus"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54" align="center" /></a>
 </p>
 
 ### F-Droid
