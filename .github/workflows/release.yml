@@ -7,8 +7,9 @@
 #   3. Approve the run in the "Release" environment.
 #
 # The workflow checks the version, runs the tests, signs the APK with the release key,
-# refuses to publish an APK with any other certificate, creates the GitHub release and
-# asks the SMS2Email+ F-Droid repository to add it.
+# refuses to publish an APK with any other certificate, signs SHA256SUMS with the PGP
+# signing key, creates the GitHub release and asks the SMS2Email+ F-Droid repository to
+# add it.
 #
 # This replaces upstream SMS2Email's semantic-release workflow, which releases every push
 # to main with upstream's own key.
@@ -30,6 +31,8 @@ env:
   # SHA-256 of the SMS2Email+ release signing certificate (CN=SMS2Email-Plus).
   CERT_SHA256: ffe32bacd4a86de141fc86c6df4ca1f4758c3bbf06d86113e735c2a37d441701
   APP_ID: io.github.sms2emailplus
+  # PGP signing subkey of "SMS2Email+ Releases" (primary F1EA6CC52D1437B8CBF1CA66104F74A797BB8C84).
+  PGP_SIGNING_SUBKEY: D646BA8D05A8B060
 
 jobs:
   check:
@@ -119,6 +122,23 @@ jobs:
           (cd "$RUNNER_TEMP/out" && sha256sum "$NAME" > SHA256SUMS && cat SHA256SUMS)
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
+      - name: Sign SHA256SUMS with PGP
+        env:
+          PGP_SIGNING_KEY: ${{ secrets.PGP_SIGNING_KEY }}
+          PGP_PASSPHRASE: ${{ secrets.PGP_PASSPHRASE }}
+        run: |
+          umask 077
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -p "$GNUPGHOME"
+          printf '%s\n' "$PGP_SIGNING_KEY" | gpg --batch --quiet --import
+          printf '%s' "$PGP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --local-user "$PGP_SIGNING_SUBKEY!" --armor --detach-sign \
+            --output "$RUNNER_TEMP/out/SHA256SUMS.asc" "$RUNNER_TEMP/out/SHA256SUMS"
+          rm -rf "$GNUPGHOME"
+          # Check the signature against the public key published in this repo.
+          gpg --dearmor < docs/sms2emailplus-release-key.asc > "$RUNNER_TEMP/release-key.gpg"
+          gpgv --keyring "$RUNNER_TEMP/release-key.gpg" "$RUNNER_TEMP/out/SHA256SUMS.asc" "$RUNNER_TEMP/out/SHA256SUMS"
+
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
@@ -153,9 +173,11 @@ jobs:
             echo "$FP"
             echo '```'
             echo
-            echo "Check it with \`apksigner verify --print-certs $NAME\`, and the file with \`shasum -a 256 -c SHA256SUMS\`. The build provenance can be checked with \`gh attestation verify $NAME --repo $GITHUB_REPOSITORY\`."
+            echo "Check it with \`apksigner verify --print-certs $NAME\`, and the file with \`shasum -a 256 -c SHA256SUMS\`."
+            echo
+            echo "\`SHA256SUMS.asc\` is signed with the SMS2Email+ Releases PGP key \`F1EA 6CC5 2D14 37B8 CBF1 CA66 104F 74A7 97BB 8C84\` ([public key](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/sms2emailplus-release-key.asc)). Check it with \`gpg --verify SHA256SUMS.asc SHA256SUMS\`. The build provenance can be checked with \`gh attestation verify $NAME --repo $GITHUB_REPOSITORY\`."
           } > "$RUNNER_TEMP/notes.md"
-          gh release create "$TAG" "$RUNNER_TEMP/out/$NAME" "$RUNNER_TEMP/out/SHA256SUMS" \
+          gh release create "$TAG" "$RUNNER_TEMP/out/$NAME" "$RUNNER_TEMP/out/SHA256SUMS" "$RUNNER_TEMP/out/SHA256SUMS.asc" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
             --title "SMS2Email+ $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
 
@@ -169,4 +191,4 @@ jobs:
 
       - name: Remove the keystore
         if: always()
-        run: rm -f "$RUNNER_TEMP/release.jks"
+        run: rm -rf "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/gnupg"
