@@ -20,7 +20,17 @@ Forwards the SMS your phone receives to email, even when the app is closed.
 
 ## Download
 
-SMS2Email+ is not in an app store yet. It needs Android 10 or later. To build it:
+SMS2Email+ needs Android 10 or later.
+
+**F-Droid:** add the SMS2Email+ repository in F-Droid, Droid-ify or Neo Store (**Repositories -> +**), then install SMS2Email+ from it. Updates arrive there as soon as they're released.
+
+```
+https://sms2emailplus.github.io/FDroid/repo?fingerprint=40266435d93dcc5a08178034f78dc7554aebb77d9beddb9a6391e3ac6c272e9c
+```
+
+**GitHub:** download the APK from the [latest release](https://github.com/SMS2EmailPlus/SMS2Email-Plus/releases/latest).
+
+To build it yourself:
 
 ```bash
 ./gradlew :app:assembleRelease
