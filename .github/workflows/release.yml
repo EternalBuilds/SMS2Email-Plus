@@ -1,130 +1,172 @@
-name: CI
+# Builds, signs and publishes an SMS2Email+ release when a version tag is pushed.
+#
+#   1. Set versionCode and versionName in app/build.gradle.kts and write
+#      metadata/en-US/changelogs/<versionCode>.txt (the release highlights).
+#   2. Commit, then push a tag that matches the version name:
+#        git tag v1.4.6-plus.2 && git push fork v1.4.6-plus.2
+#   3. Approve the run in the "Release" environment.
+#
+# The workflow checks the version, runs the tests, signs the APK with the release key,
+# refuses to publish an APK with any other certificate, creates the GitHub release and
+# asks the SMS2Email+ F-Droid repository to add it.
+#
+# This replaces upstream SMS2Email's semantic-release workflow, which releases every push
+# to main with upstream's own key.
+name: Release
 
 on:
   push:
-    branches:
-      - main
-  pull_request:
+    tags:
+      - "v*"
 
 permissions:
   contents: read
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # SHA-256 of the SMS2Email+ release signing certificate (CN=SMS2Email-Plus).
+  CERT_SHA256: ffe32bacd4a86de141fc86c6df4ca1f4758c3bbf06d86113e735c2a37d441701
+  APP_ID: io.github.sms2emailplus
+
 jobs:
-  # Make sure commit messages follow the conventional commits convention:
-  # https://www.conventionalcommits.org
-  commitlint:
-    name: Lint Commit Messages
+  check:
+    name: Check the version
+    if: github.repository == 'SMS2EmailPlus/SMS2Email-Plus'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      code: ${{ steps.version.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed # v6.2.1
-
-  test:
-    name: Test
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: burrunan/gradle-cache-action@404534c34a2faa40430357a3183522a845b04f3b # v3
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          java-version: "25.0.5+100000002.0.LTS"
-          distribution: temurin
-          cache: gradle
-      - name: Run Tests
-        # https://stackoverflow.com/questions/50104666/difference-between-test-and-check-tasks-in-gradle
-        run: ./gradlew check
+      - name: Tag, version and changelog must match
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          CODE=$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' app/build.gradle.kts)
+          echo "Tag $TAG, versionName $VERSION, versionCode $CODE"
+          [ "$TAG" = "v$VERSION" ] || { echo "::error::Tag $TAG does not match versionName $VERSION"; exit 1; }
+          [ -s "metadata/en-US/changelogs/$CODE.txt" ] || { echo "::error::Missing metadata/en-US/changelogs/$CODE.txt"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The tagged commit is not on main"; exit 1; }
+          LATEST=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -n "$LATEST" ]; then
+            git fetch -q origin "refs/tags/$LATEST:refs/tags/$LATEST"
+            PREV=$(git show "$LATEST:app/build.gradle.kts" | sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p')
+            [ "$CODE" -gt "$PREV" ] || { echo "::error::versionCode $CODE is not higher than $PREV in $LATEST"; exit 1; }
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
 
   release:
-    name: Release
-    # Upstream's automatic release only runs in upstream. SMS2Email+ releases are made separately.
-    if: github.repository == 'SMS2Email/SMS2Email'
-    # needs: test
+    name: Build, sign and publish
+    needs: check
     runs-on: ubuntu-latest
-    environment:
-      name: release
+    # Holds the signing secrets, only for v* tags, and waits for approval.
+    environment: Release
     permissions:
       contents: write
-      issues: write
-      pull-requests: write
       id-token: write
       attestations: write
-      artifact-metadata: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          ref: ${{ github.sha }}
-      - uses: burrunan/gradle-cache-action@404534c34a2faa40430357a3183522a845b04f3b # v3
-      - id: setup-node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: lts/*
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           java-version: "25.0.5+100000002.0.LTS"
           distribution: temurin
-          cache: gradle
-      - name: Decrypt Keystore
-        # Keystore password should only contain alphanumeric characters.
-        # Set `KEYSTORE` secret to the output of `gpg -c --armor keystore.jks`.
-        # Set `KEYSTORE_PASSWORD` secret to the password used to encrypt the keystore.
-        run: |
-          echo "${{ secrets.KEYSTORE }}" > keystore.jks.asc
-          gpg -d --passphrase "${{ secrets.KEYSTORE_GPG_PASSWORD }}" --batch keystore.jks.asc > keystore.jks
-          rm keystore.jks.asc
-      - name: Release
-        if: github.ref_name == 'main'
-        run: npx --package=semantic-release --package=@semantic-release/exec --package=@semantic-release/git --package=@semantic-release/changelog semantic-release
+          # No build cache here: the signing job builds from a clean state.
+
+      - name: Unit tests and lint
+        run: ./gradlew check
+
+      - name: Build the signed release APK
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KEYSTORE_FILE: ${{ github.workspace }}/keystore.jks
-          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
-          KEYSTORE_KEY_ALIAS: key0
-          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
-      - name: Release (Dry Run)
-        if: github.ref_name != 'main'
-        run: npx --package=semantic-release --package=@semantic-release/exec --package=@semantic-release/git --package=@semantic-release/changelog semantic-release --dry-run
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KEYSTORE_FILE: ${{ github.workspace }}/keystore.jks
-          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
-          KEYSTORE_KEY_ALIAS: key0
-          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
-      - name: Build Signed Release APK (PR)
-        if: github.ref_name != 'main'
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SMS2EMAILPLUS_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SMS2EMAILPLUS_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          ./gradlew :app:assembleRelease \
-            -Pandroid.injected.signing.store.file="$KEYSTORE_FILE" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_STORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEYSTORE_KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEYSTORE_KEY_PASSWORD"
+          umask 077
+          export SMS2EMAILPLUS_STORE_FILE="$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$SMS2EMAILPLUS_STORE_FILE"
+          ./gradlew :app:assembleRelease
+          rm -f "$SMS2EMAILPLUS_STORE_FILE"
+
+      - name: Check the APK
+        id: apk
         env:
-          KEYSTORE_FILE: ${{ github.workspace }}/keystore.jks
-          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
-          KEYSTORE_KEY_ALIAS: key0
-          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
-      - name: Upload Signed Release APK (PR)
-        if: github.ref_name != 'main'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sms2email-release-apk
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-      - name: Check if apk was generated
+          VERSION: ${{ needs.check.outputs.version }}
+          CODE: ${{ needs.check.outputs.code }}
         run: |
-          if ls app/build/outputs/apk/release/*.apk 1> /dev/null 2>&1; then
-            echo "APK exists"
-            echo "APK_EXISTS=true" >> $GITHUB_ENV
-          else
-            echo "APK does not exist"
-            echo "APK_EXISTS=false" >> $GITHUB_ENV
-          fi
-      - name: Attest Build Provenance if apk exists
-        if: env.APK_EXISTS == 'true'
+          BT=$(dirname "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)")
+          APK=$(ls app/build/outputs/apk/release/*.apk)
+          [ "$(echo "$APK" | wc -l)" = 1 ] || { echo "::error::Expected exactly one APK"; exit 1; }
+          "$BT/apksigner" verify --print-certs "$APK" | tee "$RUNNER_TEMP/certs.txt"
+          CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | sort -u)
+          [ "$CERT" = "$CERT_SHA256" ] || { echo "::error::APK is not signed with the SMS2Email+ release key"; exit 1; }
+          BADGING=$("$BT/aapt2" dump badging "$APK" | head -1)
+          echo "$BADGING"
+          grep -q "^package: name='$APP_ID' versionCode='$CODE' versionName='$VERSION'" <<< "$BADGING" \
+            || { echo "::error::APK has the wrong app ID or version"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/out"
+          NAME="SMS2Email-Plus-v$VERSION.apk"
+          cp "$APK" "$RUNNER_TEMP/out/$NAME"
+          (cd "$RUNNER_TEMP/out" && sha256sum "$NAME" > SHA256SUMS && cat SHA256SUMS)
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
-          subject-path: "app/build/outputs/apk/release/*.apk"
+          subject-path: ${{ runner.temp }}/out/${{ steps.apk.outputs.name }}
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.check.outputs.version }}
+          CODE: ${{ needs.check.outputs.code }}
+          NAME: ${{ steps.apk.outputs.name }}
+        run: |
+          UPSTREAM=${VERSION%%-plus*}
+          FP=$(echo "$CERT_SHA256" | tr a-f A-F | sed 's/../&:/g; s/:$//')
+          {
+            echo "SMS2Email+ $VERSION, based on [SMS2Email](https://github.com/SMS2Email/SMS2Email) $UPSTREAM."
+            echo
+            echo "### What's new"
+            echo
+            sed 's/^\* /- /' "metadata/en-US/changelogs/$CODE.txt"
+            echo
+            echo "### Install"
+            echo
+            echo "Download \`$NAME\` below, or add the [SMS2Email+ F-Droid repository](https://github.com/SMS2EmailPlus/FDroid). It needs Android 10 or later and installs next to the original SMS2Email app."
+            echo
+            echo "### Verify"
+            echo
+            echo "The APK is signed with this certificate (SHA-256):"
+            echo
+            echo '```'
+            echo "$FP"
+            echo '```'
+            echo
+            echo "Check it with \`apksigner verify --print-certs $NAME\`, and the file with \`shasum -a 256 -c SHA256SUMS\`. The build provenance can be checked with \`gh attestation verify $NAME --repo $GITHUB_REPOSITORY\`."
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "$RUNNER_TEMP/out/$NAME" "$RUNNER_TEMP/out/SHA256SUMS" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "SMS2Email+ $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+      # A release created with the workflow token does not start other workflows, so the
+      # F-Droid repository is asked directly here instead of through fdroid.yml.
+      - name: Add it to the F-Droid repository
+        env:
+          GH_TOKEN: ${{ secrets.FDROID_DISPATCH_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh workflow run publish.yml --repo SMS2EmailPlus/FDroid -f tag="$TAG"
+
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"

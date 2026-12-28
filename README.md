@@ -50,6 +50,14 @@ Check an APK with `apksigner verify --print-certs SMS2Email-Plus-*.apk`. An APK 
 
 Release builds are signed only when a keystore is configured outside this repo, in `~/.gradle/gradle.properties` (`sms2emailplus.storeFile`, `sms2emailplus.storePassword`, optional `sms2emailplus.keyAlias`) or the matching `SMS2EMAILPLUS_*` environment variables. APKs are signed with APK Signature Scheme v2 and v3.
 
+## Making a release
+
+1. Set `versionCode` and `versionName` in `app/build.gradle.kts` and write the highlights to `metadata/en-US/changelogs/<versionCode>.txt`. Commit both to `main`.
+2. Push a tag that matches the version name: `git tag v1.4.6-plus.2 && git push fork v1.4.6-plus.2`.
+3. Approve the waiting run of the **Release** workflow.
+
+The workflow checks the version, runs the tests, signs the APK in the protected `Release` environment, refuses any APK not signed with the certificate above, publishes the GitHub release with `SHA256SUMS` and a build attestation, and adds it to the [F-Droid repository](https://github.com/SMS2EmailPlus/FDroid).
+
 ## License
 
 SMS2Email+ is a modified version of [SMS2Email](https://github.com/SMS2Email/SMS2Email), distributed under the same Apache License 2.0 (see [LICENSE](LICENSE)). See the commit history for the changes.
