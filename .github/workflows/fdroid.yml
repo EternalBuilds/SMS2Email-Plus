@@ -1,0 +1,20 @@
+# When a release is published, asks the SMS2Email+ F-Droid repository to add it.
+name: Publish to F-Droid repo
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: github.repository == 'SMS2EmailPlus/SMS2Email-Plus' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the F-Droid repo workflow
+        env:
+          # Fine-grained token with "Actions: read and write" on SMS2EmailPlus/FDroid only.
+          GH_TOKEN: ${{ secrets.FDROID_DISPATCH_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh workflow run publish.yml --repo SMS2EmailPlus/FDroid -f tag="$TAG"
