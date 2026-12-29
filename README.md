@@ -1,7 +1,7 @@
 <div align="center">
   <img src="metadata/en-US/images/icon.png" alt="SMS2Email+ icon" width="128" />
   <h1>SMS2Email+</h1>
-  <p><strong>Forwards the SMS your phone receives to email, even when the app is closed, with optional PGP encryption.</strong></p>
+  <p><strong>Forwards the SMS your phone receives to email, even when the app is closed, with SMS filtering and optional PGP encryption.</strong></p>
   <p>
     <a href="https://github.com/SMS2EmailPlus/SMS2Email-Plus/releases/latest"><img src="https://img.shields.io/github/v/release/SMS2EmailPlus/SMS2Email-Plus?style=for-the-badge&logo=github&label=release" alt="Latest release" /></a>
     <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 10+" />
