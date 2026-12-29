@@ -2,6 +2,7 @@ package io.github.sms2email.sms2email.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -155,13 +157,34 @@ internal fun RowScope.DialogButtons(
 // Addresses
 // ---------------------------------------------------------------------------------------------
 
-/** One address on a line of its own (wrapping when long) and, in an editor, a remove button. */
+/** The round first-letter badge of a recipient, in the green the app uses for Send to. */
+@Composable
+private fun RecipientAvatar(address: String) {
+  val dark = isSystemInDarkTheme()
+  val bg = if (dark) Color(0xFF1E4D33) else Color(0xFFDDF3E4)
+  val fg = if (dark) Color(0xFFA6E9C0) else Color(0xFF1E7A43)
+  Box(modifier = Modifier.size(36.dp).background(bg, CircleShape), contentAlignment = Alignment.Center) {
+    Text(
+        address.trim().firstOrNull()?.uppercase() ?: "?",
+        color = fg,
+        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.titleSmall,
+    )
+  }
+}
+
+/**
+ * One address on a line of its own: its letter badge, the address (wrapping when long) and, in an
+ * editor, a remove button.
+ */
 @Composable
 internal fun AddressRow(address: String, onRemove: (() -> Unit)? = null, modifier: Modifier = Modifier) {
   Row(
       modifier = modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
   ) {
+    RecipientAvatar(address)
+    Spacer(Modifier.size(12.dp))
     Text(
         address,
         style = MaterialTheme.typography.bodyLarge,
@@ -210,14 +233,14 @@ internal fun RecipientsEditor(
         addresses.forEachIndexed { index, address ->
           if (index > 0) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 16.dp),
+                modifier = Modifier.padding(start = 60.dp),
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
           }
           AddressRow(
               address,
               onRemove = { onChange(addresses - address) },
-              modifier = Modifier.padding(start = 16.dp, top = 2.dp, bottom = 2.dp),
+              modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
           )
         }
       }

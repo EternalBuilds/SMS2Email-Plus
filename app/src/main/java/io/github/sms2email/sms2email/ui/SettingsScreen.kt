@@ -351,7 +351,7 @@ private fun HomePage(
               },
               headlineContent = {
                 // Each address in its own pill, so a forward to several people reads clearly.
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                   if (email.recipients.isEmpty()) Text("No address yet")
                   email.recipients.forEach { AddressRow(it) }
                 }
