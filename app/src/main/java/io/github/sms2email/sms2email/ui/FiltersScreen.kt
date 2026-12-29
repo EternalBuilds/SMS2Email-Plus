@@ -1,6 +1,7 @@
 package io.github.sms2email.sms2email.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,21 +17,26 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -73,7 +80,6 @@ import io.github.sms2email.sms2email.preferences.MessageFilters
 import io.github.sms2email.sms2email.preferences.SimInput
 import io.github.sms2email.sms2email.preferences.TextCondition
 import io.github.sms2email.sms2email.send.FilterList
-import io.github.sms2email.sms2email.send.OTP_KEYWORDS
 import io.github.sms2email.sms2email.send.SmsEvent
 import io.github.sms2email.sms2email.send.Span
 import io.github.sms2email.sms2email.send.acceptsInput
@@ -84,15 +90,13 @@ import io.github.sms2email.sms2email.send.cleaned
 import io.github.sms2email.sms2email.send.conditionCount
 import io.github.sms2email.sms2email.send.describeRule
 import io.github.sms2email.sms2email.send.evaluateFilters
-import io.github.sms2email.sms2email.send.isActive
 import io.github.sms2email.sms2email.send.isUsable
-import io.github.sms2email.sms2email.send.otpPresetRule
 import io.github.sms2email.sms2email.send.regexError
 
 // ---------------------------------------------------------------------------------------------
-// Filters: a row in "Which SMS", the Filters page with its two lists and tester, and the rule
-// editor. The page and the editor are full-screen dialogs, so they work the same in the
-// add-forward journey (a draft) and on a saved forward.
+// Filters: a row in "Which SMS", the Filters page with its Include and Exclude lists, the rule
+// editor and the test dialog. The page and the editor are full-screen dialogs, so they work the
+// same in the add-forward journey (a draft) and on a saved forward.
 // ---------------------------------------------------------------------------------------------
 
 @Composable
@@ -110,8 +114,6 @@ internal fun filtersSummary(filters: MessageFilters): String {
   val include = filters.activeIncludeCount()
   val exclude = filters.activeExcludeCount()
   if (include == 0 && exclude == 0) return "All messages"
-  val onlyRule = filters.include.singleOrNull { it.isActive() }
-  if (exclude == 0 && onlyRule != null && onlyRule.isOtpPreset()) return "Only OTP messages"
   return listOfNotNull(
           include.takeIf { it > 0 }?.let { "$it include ${if (it == 1) "rule" else "rules"}" },
           exclude.takeIf { it > 0 }?.let { "$it exclude ${if (it == 1) "rule" else "rules"}" },
@@ -119,24 +121,57 @@ internal fun filtersSummary(filters: MessageFilters): String {
       .joinToString(" · ")
 }
 
-internal fun FilterRule.isOtpPreset() =
-    sender == null && simSlots == null && body?.matchType == MatchType.CONTAINS_WORD &&
-        body.cleanValues() == OTP_KEYWORDS && !body.matchAll
-
 private fun simName(slot: Int) = "SIM ${slot + 1}"
 
-private fun FilterList.title() = if (this == FilterList.INCLUDE) "Only forward if…" else "Never forward if…"
+private fun FilterList.title() = if (this == FilterList.INCLUDE) "Include" else "Exclude"
+
+private fun FilterList.meaning() =
+    if (this == FilterList.INCLUDE) "(only forward if)" else "(never forward if)"
 
 @Composable
-private fun spansText(spans: List<Span>): AnnotatedString = buildAnnotatedString {
-  spans.forEach { span ->
-    when {
-      span.connector ->
-          withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)) {
-            append(span.text)
-          }
-      span.emphasis -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(span.text) }
-      else -> append(span.text)
+private fun spansText(spans: List<Span>): AnnotatedString {
+  val accent = MaterialTheme.colorScheme.primary
+  return buildAnnotatedString {
+    spans.forEach { span ->
+      when {
+        span.connector ->
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = accent)) { append(span.text) }
+        span.emphasis -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(span.text) }
+        else -> append(span.text)
+      }
+    }
+  }
+}
+
+/** A result with a green tick or a red cross, for the filter test and the PGP check. */
+@Composable
+internal fun ResultBox(ok: Boolean, title: String, text: String?) {
+  val dark = isSystemInDarkTheme()
+  val (bg, fg) =
+      if (ok) {
+        if (dark) Color(0xFF173D28) to Color(0xFFA6E9C0) else Color(0xFFDDF3E4) to Color(0xFF1E7A43)
+      } else {
+        MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+      }
+  Card(
+      modifier = Modifier.fillMaxWidth(),
+      shape = RoundedCornerShape(16.dp),
+      colors = CardDefaults.cardColors(containerColor = bg, contentColor = fg),
+  ) {
+    Row(
+        modifier = Modifier.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Icon(
+          if (ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel,
+          contentDescription = if (ok) "Passed" else "Failed",
+          modifier = Modifier.size(28.dp),
+      )
+      Spacer(Modifier.size(12.dp))
+      Column {
+        Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+        text?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+      }
     }
   }
 }
@@ -153,6 +188,7 @@ internal fun FiltersPage(
     onClose: () -> Unit,
 ) {
   var editing by remember { mutableStateOf<Editing?>(null) }
+  var testing by remember { mutableStateOf(false) }
 
   fun rules(list: FilterList) = if (list == FilterList.INCLUDE) filters.include else filters.exclude
 
@@ -176,6 +212,21 @@ internal fun FiltersPage(
               colors = TopAppBarDefaults.topAppBarColors(containerColor = pageBackground()),
           )
         },
+        bottomBar = {
+          Column(
+              modifier =
+                  Modifier.fillMaxWidth()
+                      .navigationBarsPadding()
+                      .padding(horizontal = 16.dp, vertical = 12.dp),
+          ) {
+            FilledTonalButton(
+                onClick = { testing = true },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+              Text("Test a message")
+            }
+          }
+        },
         containerColor = pageBackground(),
     ) { padding ->
       Column(
@@ -183,60 +234,47 @@ internal fun FiltersPage(
               Modifier.fillMaxSize()
                   .padding(padding)
                   .consumeWindowInsets(padding)
-                  .imePadding()
                   .verticalScroll(rememberScrollState())
                   .padding(horizontal = 16.dp)
-                  .navigationBarsPadding()
-                  .padding(bottom = 24.dp),
+                  .padding(bottom = 16.dp),
       ) {
-        Text(
-            "Choose which SMS this forward sends. If an SMS matches both lists, Never forward if wins.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-        )
         if (filters.include.isNotEmpty() && filters.activeIncludeCount() == 0) {
-          Spacer(Modifier.height(12.dp))
+          Spacer(Modifier.height(8.dp))
           Banner(
               BannerTone.WARN,
-              "All \"Only forward if\" rules are off",
-              "So every message is forwarded, unless a Never forward if… rule matches.",
+              "All Include rules are off",
+              "So every message is forwarded, unless an Exclude rule matches.",
           )
         }
 
         listOf(FilterList.INCLUDE, FilterList.EXCLUDE).forEach { list ->
-          SectionHeader(list.title())
-          Text(
-              if (list == FilterList.INCLUDE)
-                  "An SMS must match at least one rule. Leave empty to forward all messages."
-              else "An SMS that matches any rule is skipped.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-          )
+          Row(
+              verticalAlignment = Alignment.Bottom,
+              modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 10.dp),
+          ) {
+            Text(
+                list.title(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(
+                list.meaning(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+          }
           SectionCard {
             val rules = rules(list)
-            if (rules.isEmpty()) {
-              ListItem(
-                  colors = transparentListItem(),
-                  headlineContent = {
-                    Text(
-                        "No rules",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                  },
-              )
-            }
             rules.forEachIndexed { index, rule ->
-              if (index > 0) RowDivider()
               ListItem(
                   modifier = Modifier.clickable { editing = Editing(list, index, rule) },
                   colors = transparentListItem(),
-                  overlineContent = { Text("Rule ${index + 1}") },
                   headlineContent = {
                     Text(
-                        if (rule.isOtpPreset()) AnnotatedString("OTP messages")
-                        else spansText(describeRule(rule, ::simName)),
+                        spansText(describeRule(rule, ::simName)),
+                        style = MaterialTheme.typography.bodyMedium,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         color =
@@ -245,15 +283,9 @@ internal fun FiltersPage(
                     )
                   },
                   supportingContent =
-                      when {
-                        !rule.enabled -> {
-                          { Text("Off") }
-                        }
-                        rule.isOtpPreset() -> {
-                          { Text("Message has a word like OTP or verification code", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        }
-                        else -> null
-                      },
+                      if (!rule.enabled) {
+                        { Text("Off", style = MaterialTheme.typography.bodySmall) }
+                      } else null,
                   trailingContent = {
                     Switch(
                         checked = rule.enabled,
@@ -263,32 +295,28 @@ internal fun FiltersPage(
                     )
                   },
               )
+              RowDivider()
             }
-            RowDivider()
-            Row(modifier = Modifier.padding(horizontal = 8.dp)) {
-              TextButton(onClick = { editing = Editing(list, null, FilterRule()) }) {
-                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(6.dp))
-                Text("Add rule")
-              }
-              TextButton(onClick = { setRules(list, rules + otpPresetRule()) }) {
-                Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(6.dp))
-                Text("OTP messages")
-              }
+            TextButton(
+                onClick = { editing = Editing(list, null, FilterRule()) },
+                modifier = Modifier.padding(horizontal = 8.dp),
+            ) {
+              Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(Modifier.size(6.dp))
+              Text("Add rule")
             }
           }
         }
-
-        SectionHeader("Try a message")
-        FilterTester(filters, availableSims, forwardInputs)
       }
     }
   }
 
+  if (testing) {
+    TestMessageDialog(filters, availableSims, forwardInputs, onDismiss = { testing = false })
+  }
+
   editing?.let { current ->
     RuleEditor(
-        list = current.list,
         initial = current.rule,
         isNew = current.index == null,
         availableSims = availableSims,
@@ -310,76 +338,107 @@ internal fun FiltersPage(
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Test a message
+// ---------------------------------------------------------------------------------------------
+
+private data class TestOutcome(val forward: Boolean, val reason: String)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FilterTester(
+private fun TestMessageDialog(
     filters: MessageFilters,
     availableSims: List<AvailableSim>,
     forwardInputs: List<SimInput>,
+    onDismiss: () -> Unit,
 ) {
   var sender by rememberSaveable { mutableStateOf("") }
   var body by rememberSaveable { mutableStateOf("") }
   var slot by rememberSaveable { mutableStateOf(availableSims.firstOrNull()?.slotIndex ?: 0) }
-  SectionCard {
-    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      OutlinedTextField(
-          value = sender,
-          onValueChange = { sender = it },
-          label = { Text("Sender") },
-          placeholder = { Text("VM-HDFCBK or +91 98765 43210") },
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-      )
-      OutlinedTextField(
-          value = body,
-          onValueChange = { body = it },
-          label = { Text("Message") },
-          minLines = 2,
-          modifier = Modifier.fillMaxWidth(),
-      )
-      if (availableSims.size >= 2) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          availableSims.forEach { sim ->
-            FilterChip(
-                selected = slot == sim.slotIndex,
-                onClick = { slot = sim.slotIndex },
-                label = { Text("${simName(sim.slotIndex)} · ${sim.label}") },
-            )
+  // Cleared on every edit, so a result always belongs to what is in the boxes.
+  var outcome by remember { mutableStateOf<TestOutcome?>(null) }
+
+  Dialog(onDismissRequest = onDismiss) {
+    Card(
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+      Column(
+          modifier = Modifier.padding(24.dp).verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Text("Test a message", style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(
+            value = sender,
+            onValueChange = {
+              sender = it
+              outcome = null
+            },
+            label = { Text("Sender") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = body,
+            onValueChange = {
+              body = it
+              outcome = null
+            },
+            label = { Text("Message") },
+            minLines = 3,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (availableSims.size >= 2) {
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            availableSims.forEach { sim ->
+              FilterChip(
+                  selected = slot == sim.slotIndex,
+                  onClick = {
+                    slot = sim.slotIndex
+                    outcome = null
+                  },
+                  label = { Text(simName(sim.slotIndex)) },
+              )
+            }
           }
         }
-      }
-      val result =
-          if (sender.isBlank() && body.isBlank()) null
-          else testResult(filters, forwardInputs, SmsEvent.create(sender, body, slotIndex = slot))
-      if (result == null) {
-        Text(
-            "Type a sender or a message to see what this forward would do.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      } else {
-        Banner(if (result.first) BannerTone.OK else BannerTone.WARN, if (result.first) "Forwarded" else "Skipped", result.second)
+        outcome?.let {
+          ResultBox(it.forward, if (it.forward) "Will be forwarded" else "Will be skipped", it.reason)
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+          TextButton(onClick = onDismiss) { Text("Close") }
+          Spacer(Modifier.size(8.dp))
+          Button(
+              onClick = {
+                outcome = testOutcome(filters, forwardInputs, SmsEvent.create(sender, body, slotIndex = slot))
+              },
+          ) {
+            Text("Test")
+          }
+        }
       }
     }
   }
 }
 
-private fun testResult(
+private fun testOutcome(
     filters: MessageFilters,
     forwardInputs: List<SimInput>,
     event: SmsEvent,
-): Pair<Boolean, String> {
+): TestOutcome {
   if (!acceptsInput(forwardInputs, event))
-      return false to "${simName(event.slotIndex ?: 0)} is turned off for this forward in SIM cards."
+      return TestOutcome(false, "${simName(event.slotIndex ?: 0)} is turned off for this forward.")
   val decision = evaluateFilters(filters, event)
   val rule = decision.ruleIndex?.let { "rule ${it + 1}" }
-  return decision.forward to
+  return TestOutcome(
+      decision.forward,
       when {
-        decision.list == FilterList.EXCLUDE -> "It matches Never forward if… $rule."
-        decision.list == FilterList.INCLUDE && decision.forward -> "It matches Only forward if… $rule."
-        decision.list == FilterList.INCLUDE -> "It matches no Only forward if… rule."
+        decision.list == FilterList.EXCLUDE -> "It matches Exclude $rule."
+        decision.list == FilterList.INCLUDE && decision.forward -> "It matches Include $rule."
+        decision.list == FilterList.INCLUDE -> "It matches no Include rule."
         else -> "No rule stops it."
-      }
+      },
+  )
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -389,7 +448,6 @@ private fun testResult(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RuleEditor(
-    list: FilterList,
     initial: FilterRule,
     isNew: Boolean,
     availableSims: List<AvailableSim>,
@@ -428,7 +486,8 @@ private fun RuleEditor(
   }
   val simChoices =
       (availableSims.map { it.slotIndex } + initial.simSlots.orEmpty()).distinct().sorted()
-  val offSims = draft.simSlots.orEmpty().filter { slot -> forwardInputs.any { it.slotIndex == slot && !it.enabled } }
+  val offSims =
+      draft.simSlots.orEmpty().filter { slot -> forwardInputs.any { it.slotIndex == slot && !it.enabled } }
 
   Dialog(
       onDismissRequest = onDismiss,
@@ -479,30 +538,18 @@ private fun RuleEditor(
                   .consumeWindowInsets(padding)
                   .verticalScroll(rememberScrollState())
                   .padding(horizontal = 16.dp)
-                  .padding(bottom = 16.dp),
+                  .padding(top = 8.dp, bottom = 16.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Text(
-            list.title(),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-        )
-        Text(
-            "Every condition you turn on must match. A condition left off matches everything.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-        )
-
-        ConditionSection(
+        ConditionCard(
             title = "Sender",
-            hint = "A name such as HDFCBK, or a number. Spaces, dashes and +91 are ignored.",
+            hint = "Spaces, dashes and +91 are ignored.",
             condition = sender,
             pending = senderPending,
             onPendingChange = { senderPending = it },
             onChange = { sender = it },
         )
-        ConditionSection(
+        ConditionCard(
             title = "Message",
             hint = "Upper and lower case and extra spaces are ignored.",
             condition = body,
@@ -510,55 +557,60 @@ private fun RuleEditor(
             onPendingChange = { bodyPending = it },
             onChange = { body = it },
         )
-
-        if (simChoices.size >= 2 || sims != null) {
-          SectionHeader("SIM")
-          SectionCard {
-            ListItem(
-                colors = transparentListItem(),
-                headlineContent = { Text("Only some SIMs") },
-                supportingContent = { Text(if (sims == null) "Any SIM" else "Arrived on one of these") },
-                trailingContent = {
-                  Switch(checked = sims != null, onCheckedChange = { on -> sims = if (on) emptyList() else null })
-                },
-            )
-            sims?.let { selected ->
-              simChoices.forEach { slot ->
-                RowDivider()
-                val label = availableSims.firstOrNull { it.slotIndex == slot }?.label ?: "not detected"
-                ListItem(
-                    modifier =
-                        Modifier.clickable {
-                          sims = if (slot in selected) selected - slot else selected + slot
-                        },
-                    colors = transparentListItem(),
-                    headlineContent = { Text(simName(slot)) },
-                    supportingContent = { Text(label) },
-                    trailingContent = { Checkbox(checked = slot in selected, onCheckedChange = null) },
-                )
-              }
+        SectionCard {
+          CardTitleRow(
+              title = "SIM",
+              on = sims != null,
+              hint = "Arrived on one of the SIMs ticked below.",
+              onToggle = { on -> sims = if (on) emptyList() else null },
+          )
+          sims?.let { selected ->
+            if (simChoices.isEmpty()) {
+              Text(
+                  "No SIM detected. Allow SIM access on the forward page.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+              )
+            }
+            simChoices.forEach { slot ->
+              RowDivider()
+              val label = availableSims.firstOrNull { it.slotIndex == slot }?.label ?: "Not detected"
+              ListItem(
+                  modifier =
+                      Modifier.clickable {
+                        sims = if (slot in selected) selected - slot else selected + slot
+                      },
+                  colors = transparentListItem(),
+                  headlineContent = { Text(simName(slot)) },
+                  supportingContent = { Text(label) },
+                  trailingContent = { Checkbox(checked = slot in selected, onCheckedChange = null) },
+              )
             }
           }
         }
 
-        SectionHeader("This rule means")
-        SectionCard {
-          Text(
-              spansText(describeRule(draft, ::simName)),
-              style = MaterialTheme.typography.bodyLarge,
-              modifier = Modifier.padding(16.dp),
-          )
+        if (draft.conditionCount() > 0) {
+          SectionCard {
+            Column(modifier = Modifier.padding(16.dp)) {
+              Text(
+                  "This rule means",
+                  style = MaterialTheme.typography.labelLarge,
+                  color = MaterialTheme.colorScheme.primary,
+              )
+              Spacer(Modifier.height(6.dp))
+              Text(spansText(describeRule(draft, ::simName)), style = MaterialTheme.typography.bodyMedium)
+            }
+          }
         }
         if (offSims.isNotEmpty()) {
-          Spacer(Modifier.height(12.dp))
           Banner(
               BannerTone.WARN,
               "Part of this rule never matches",
-              offSims.joinToString { simName(it) } + " is turned off for this forward in SIM cards.",
+              offSims.joinToString { simName(it) } + " is turned off for this forward.",
           )
         }
         problems.firstOrNull()?.let {
-          Spacer(Modifier.height(12.dp))
           Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
       }
@@ -568,7 +620,7 @@ private fun RuleEditor(
   if (confirmDelete) {
     ConfirmDialog(
         title = "Delete this rule?",
-        text = "It is removed from ${list.title()}",
+        text = "It is removed from this forward's filters.",
         confirmLabel = "Delete",
         onConfirm = onDelete,
         onDismiss = { confirmDelete = false },
@@ -576,9 +628,23 @@ private fun RuleEditor(
   }
 }
 
+/** A card's title with its switch; the hint shows only while the switch is on. */
+@Composable
+private fun CardTitleRow(title: String, on: Boolean, hint: String, onToggle: (Boolean) -> Unit) {
+  ListItem(
+      colors = transparentListItem(),
+      headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
+      supportingContent =
+          if (on) {
+            { Text(hint, style = MaterialTheme.typography.bodySmall) }
+          } else null,
+      trailingContent = { Switch(checked = on, onCheckedChange = onToggle) },
+  )
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun ConditionSection(
+private fun ConditionCard(
     title: String,
     hint: String,
     condition: TextCondition?,
@@ -586,86 +652,90 @@ private fun ConditionSection(
     onPendingChange: (String) -> Unit,
     onChange: (TextCondition?) -> Unit,
 ) {
-  SectionHeader(title)
   SectionCard {
-    ListItem(
-        colors = transparentListItem(),
-        headlineContent = { Text("Check the ${title.lowercase()}") },
-        supportingContent = { Text(if (condition == null) "Any ${title.lowercase()}" else hint) },
-        trailingContent = {
-          Switch(
-              checked = condition != null,
-              onCheckedChange = { on ->
-                onPendingChange("")
-                onChange(if (on) TextCondition() else null)
-              },
-          )
+    CardTitleRow(
+        title = title,
+        on = condition != null,
+        hint = hint,
+        onToggle = { on ->
+          onPendingChange("")
+          onChange(if (on) TextCondition() else null)
         },
     )
-    if (condition == null) return@SectionCard
-    Column(
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      MatchTypeMenu(condition.matchType) { onChange(condition.copy(matchType = it)) }
+    if (condition != null) ConditionFields(condition, pending, onPendingChange, onChange)
+  }
+}
 
-      if (condition.values.isNotEmpty()) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          condition.values.forEach { value ->
-            InputChip(
-                selected = false,
-                onClick = { onChange(condition.copy(values = condition.values - value)) },
-                label = { Text(value) },
-                trailingIcon = {
-                  Icon(
-                      Icons.Outlined.Close,
-                      contentDescription = "Remove $value",
-                      modifier = Modifier.size(InputChipDefaults.IconSize),
-                  )
-                },
-            )
-          }
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ConditionFields(
+    condition: TextCondition,
+    pending: String,
+    onPendingChange: (String) -> Unit,
+    onChange: (TextCondition?) -> Unit,
+) {
+  Column(
+      modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    MatchTypeMenu(condition.matchType) { onChange(condition.copy(matchType = it)) }
+
+    if (condition.values.isNotEmpty()) {
+      FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        condition.values.forEach { value ->
+          InputChip(
+              selected = false,
+              onClick = { onChange(condition.copy(values = condition.values - value)) },
+              label = { Text(value) },
+              trailingIcon = {
+                Icon(
+                    Icons.Outlined.Close,
+                    contentDescription = "Remove $value",
+                    modifier = Modifier.size(InputChipDefaults.IconSize),
+                )
+              },
+          )
         }
       }
+    }
 
-      val isRegex = condition.matchType == MatchType.REGEX
-      val error = if (isRegex && pending.isNotBlank()) regexError(pending.trim()) else null
-      val duplicate = condition.values.any { it.equals(pending.trim(), ignoreCase = true) }
-      fun add() {
-        if (pending.isBlank() || error != null) return
-        if (!duplicate) onChange(condition.copy(values = condition.values + pending.trim()))
-        onPendingChange("")
-      }
-      OutlinedTextField(
-          value = pending,
-          onValueChange = onPendingChange,
-          label = { Text(if (isRegex) "Add a pattern" else "Add a value") },
-          singleLine = true,
-          isError = error != null,
-          supportingText = error?.let { { Text(it) } },
-          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-          keyboardActions = KeyboardActions(onDone = { add() }),
-          trailingIcon = {
-            IconButton(onClick = { add() }, enabled = pending.isNotBlank() && error == null) {
-              Icon(Icons.Outlined.Add, contentDescription = "Add value")
-            }
-          },
-          modifier = Modifier.fillMaxWidth(),
-      )
+    val isRegex = condition.matchType == MatchType.REGEX
+    val error = if (isRegex && pending.isNotBlank()) regexError(pending.trim()) else null
+    val duplicate = condition.values.any { it.equals(pending.trim(), ignoreCase = true) }
+    fun add() {
+      if (pending.isBlank() || error != null) return
+      if (!duplicate) onChange(condition.copy(values = condition.values + pending.trim()))
+      onPendingChange("")
+    }
+    OutlinedTextField(
+        value = pending,
+        onValueChange = onPendingChange,
+        label = { Text(if (isRegex) "Add a pattern" else "Add a value") },
+        singleLine = true,
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { add() }),
+        trailingIcon = {
+          IconButton(onClick = { add() }, enabled = pending.isNotBlank() && error == null) {
+            Icon(Icons.Outlined.Add, contentDescription = "Add value")
+          }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
 
-      if (condition.cleanValues().size + (if (pending.isNotBlank()) 1 else 0) >= 2) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-          listOf(false to "Any of these", true to "All of these").forEachIndexed { index, (all, label) ->
-            SegmentedButton(
-                selected = condition.matchAll == all,
-                onClick = { onChange(condition.copy(matchAll = all)) },
-                shape = SegmentedButtonDefaults.itemShape(index, 2),
-            ) {
-              Text(label)
-            }
+    if (condition.cleanValues().size + (if (pending.isNotBlank()) 1 else 0) >= 2) {
+      SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        listOf(false to "Any of these", true to "All of these").forEachIndexed { index, (all, label) ->
+          SegmentedButton(
+              selected = condition.matchAll == all,
+              onClick = { onChange(condition.copy(matchAll = all)) },
+              shape = SegmentedButtonDefaults.itemShape(index, 2),
+          ) {
+            Text(label)
           }
         }
       }
@@ -675,11 +745,11 @@ private fun ConditionSection(
 
 private fun MatchType.label() =
     when (this) {
-      MatchType.CONTAINS -> "contains"
-      MatchType.CONTAINS_WORD -> "contains the word"
-      MatchType.IS_EXACTLY -> "is exactly"
-      MatchType.STARTS_WITH -> "starts with"
-      MatchType.REGEX -> "matches regex (advanced)"
+      MatchType.STARTS_WITH -> "Starts with"
+      MatchType.CONTAINS -> "Contains"
+      MatchType.ENDS_WITH -> "Ends with"
+      MatchType.IS_EXACTLY -> "Is exactly"
+      MatchType.REGEX -> "Regex (Advanced)"
     }
 
 @OptIn(ExperimentalMaterial3Api::class)

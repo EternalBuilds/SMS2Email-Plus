@@ -27,21 +27,6 @@ data class FilterDecision(
 
 const val MAX_REGEX_LENGTH = 200
 
-/** Words the "OTP messages" preset looks for, as whole words. */
-val OTP_KEYWORDS =
-    listOf(
-        "OTP",
-        "One Time Password",
-        "One-Time Password",
-        "verification code",
-        "security code",
-        "passcode",
-        "login code",
-    )
-
-fun otpPresetRule() =
-    FilterRule(body = TextCondition(MatchType.CONTAINS_WORD, OTP_KEYWORDS, matchAll = false))
-
 fun evaluateFilters(filters: MessageFilters, event: SmsEvent): FilterDecision {
   filters.exclude.forEachIndexed { index, rule ->
     if (rule.isActive() && rule.matches(event)) return FilterDecision(false, FilterList.EXCLUDE, index)
@@ -126,9 +111,7 @@ private fun textMatches(type: MatchType, text: String, rawValue: String): Boolea
     MatchType.CONTAINS -> text.contains(value, ignoreCase = true)
     MatchType.IS_EXACTLY -> text.equals(value, ignoreCase = true)
     MatchType.STARTS_WITH -> text.startsWith(value, ignoreCase = true)
-    MatchType.CONTAINS_WORD ->
-        Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(value) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
-            .containsMatchIn(text)
+    MatchType.ENDS_WITH -> text.endsWith(value, ignoreCase = true)
     MatchType.REGEX -> false
   }
 }
@@ -160,6 +143,7 @@ private fun phoneMatches(type: MatchType, sender: String, value: String): Boolea
     }
     MatchType.STARTS_WITH ->
         if (value.trim().startsWith("+")) s.startsWith(v) else s.startsWith(v) || nationalPart(s).startsWith(v)
+    MatchType.ENDS_WITH -> s.endsWith(v)
     else -> s.contains(v)
   }
 }
@@ -200,7 +184,7 @@ private fun describeText(field: String, condition: TextCondition): List<Span> {
   val verb =
       when (condition.matchType) {
         MatchType.CONTAINS -> if (many) "contains $quantifier" else "contains"
-        MatchType.CONTAINS_WORD -> if (many) "has $quantifier the words" else "has the word"
+        MatchType.ENDS_WITH -> if (many) "ends with $quantifier" else "ends with"
         MatchType.IS_EXACTLY -> if (many) "is $quantifier" else "is"
         MatchType.STARTS_WITH -> if (many) "starts with $quantifier" else "starts with"
         MatchType.REGEX -> if (many) "matches $quantifier" else "matches"

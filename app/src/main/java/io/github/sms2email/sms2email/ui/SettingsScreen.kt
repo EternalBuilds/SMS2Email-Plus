@@ -1472,30 +1472,18 @@ private fun ColumnScope.PgpRows(
       RowDivider()
       ListItem(
           colors = transparentListItem(),
-          headlineContent = {
-            Text(status ?: "Check that signing and encryption work")
-          },
-          supportingContent = null,
+          headlineContent = { Text("Check that signing and encryption work") },
           trailingContent = { TextButton(onClick = { attempt(OpenPgpStep.CHECK) }) { Text("Check") } },
-          modifier = Modifier,
       )
-    } else {
-      status?.let {
-        Text(
-            it,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    }
+    status?.let {
+      Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+        ResultBox(
+            ok = !statusIsError,
+            title = if (statusIsError) "Check failed" else "Check passed",
+            text = it,
         )
       }
-    }
-    if (status != null && email.isPgpConfigured() && statusIsError) {
-      Text(
-          status.orEmpty(),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.error,
-          modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-      )
     }
   }
 

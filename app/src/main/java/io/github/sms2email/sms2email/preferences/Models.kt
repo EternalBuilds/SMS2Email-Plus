@@ -49,11 +49,12 @@ data class EmailPreference(
       }
 }
 
+/** In the order the editor lists them. */
 enum class MatchType {
-  CONTAINS,
-  CONTAINS_WORD,
-  IS_EXACTLY,
   STARTS_WITH,
+  CONTAINS,
+  ENDS_WITH,
+  IS_EXACTLY,
   REGEX,
 }
 

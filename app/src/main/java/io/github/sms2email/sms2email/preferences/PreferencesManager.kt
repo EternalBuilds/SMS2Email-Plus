@@ -233,7 +233,7 @@ private fun TextConditionProto.toModel() =
     TextCondition(
         matchType =
             when (matchType) {
-              FilterMatchType.FILTER_MATCH_CONTAINS_WORD -> MatchType.CONTAINS_WORD
+              FilterMatchType.FILTER_MATCH_ENDS_WITH -> MatchType.ENDS_WITH
               FilterMatchType.FILTER_MATCH_IS_EXACTLY -> MatchType.IS_EXACTLY
               FilterMatchType.FILTER_MATCH_STARTS_WITH -> MatchType.STARTS_WITH
               FilterMatchType.FILTER_MATCH_REGEX -> MatchType.REGEX
@@ -249,7 +249,7 @@ private fun TextCondition.toProto() =
         .setMatchType(
             when (matchType) {
               MatchType.CONTAINS -> FilterMatchType.FILTER_MATCH_CONTAINS
-              MatchType.CONTAINS_WORD -> FilterMatchType.FILTER_MATCH_CONTAINS_WORD
+              MatchType.ENDS_WITH -> FilterMatchType.FILTER_MATCH_ENDS_WITH
               MatchType.IS_EXACTLY -> FilterMatchType.FILTER_MATCH_IS_EXACTLY
               MatchType.STARTS_WITH -> FilterMatchType.FILTER_MATCH_STARTS_WITH
               MatchType.REGEX -> FilterMatchType.FILTER_MATCH_REGEX

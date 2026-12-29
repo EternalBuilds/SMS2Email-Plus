@@ -16,7 +16,6 @@ import io.github.sms2email.sms2email.send.SmsEvent
 import io.github.sms2email.sms2email.send.describeRuleText
 import io.github.sms2email.sms2email.send.evaluateFilters
 import io.github.sms2email.sms2email.send.isActive
-import io.github.sms2email.sms2email.send.otpPresetRule
 import io.github.sms2email.sms2email.send.regexError
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,24 +100,23 @@ class MessageFiltersTest {
     assertFalse(forwards(all, sms(body = "5 debited")))
   }
 
+  private val otpRule = FilterRule(body = body("OTP", "One Time Password", "verification code"))
+
   @Test
   fun userExampleOtpOnlyFromSim1() {
     // Forward everything from both SIMs, but no OTPs from SIM 2.
-    val filters =
-        MessageFilters(exclude = listOf(otpPresetRule().copy(simSlots = listOf(1))))
+    val filters = MessageFilters(exclude = listOf(otpRule.copy(simSlots = listOf(1))))
     assertTrue(forwards(filters, sms(body = "Your OTP is 4821", slot = 0)))
     assertFalse(forwards(filters, sms(body = "Your OTP is 4821", slot = 1)))
     assertTrue(forwards(filters, sms(body = "Dinner at 8?", slot = 1)))
   }
 
   @Test
-  fun otpPresetMatchesWholeWordsOnly() {
-    val filters = MessageFilters(include = listOf(otpPresetRule()))
-    assertTrue(forwards(filters, sms(body = "123456 is your OTP.")))
+  fun extraSpacesAndLineBreaksAreIgnored() {
+    val filters = MessageFilters(include = listOf(otpRule))
     assertTrue(forwards(filters, sms(body = "Your one time\npassword is 1234")))
-    assertTrue(forwards(filters, sms(body = "Use verification code 99")))
-    assertTrue(forwards(filters, sms(body = "OTP:4821")))
-    assertFalse(forwards(filters, sms(body = "Hotpot dinner tonight")))
+    assertTrue(forwards(filters, sms(body = "Use  verification   code 99")))
+    assertFalse(forwards(filters, sms(body = "Dinner tonight")))
   }
 
   @Test
@@ -128,6 +126,8 @@ class MessageFiltersTest {
     assertFalse(forwards(include(body("hello", type = MatchType.IS_EXACTLY)), sms(body = "hello there")))
     assertTrue(forwards(include(body("dear", type = MatchType.STARTS_WITH)), sms(body = "Dear user")))
     assertFalse(forwards(include(body("user", type = MatchType.STARTS_WITH)), sms(body = "Dear user")))
+    assertTrue(forwards(include(body("thank you", type = MatchType.ENDS_WITH)), sms(body = "Paid. Thank you ")))
+    assertFalse(forwards(include(body("dear", type = MatchType.ENDS_WITH)), sms(body = "Dear user")))
     assertTrue(
         forwards(include(body("\\b\\d{6}\\b", type = MatchType.REGEX)), sms(body = "code 482193 now")))
     assertTrue(forwards(include(body("hdfc|icici", type = MatchType.REGEX)), sms(body = "ICICI bank")))
@@ -144,6 +144,7 @@ class MessageFiltersTest {
     assertTrue(forwards(include("98765", type = MatchType.STARTS_WITH), sms("+919876543210")))
     assertTrue(forwards(include("+9198", type = MatchType.STARTS_WITH), sms("+919876543210")))
     assertTrue(forwards(include("43210", type = MatchType.CONTAINS), sms("+919876543210")))
+    assertTrue(forwards(include("432-10", type = MatchType.ENDS_WITH), sms("+919876543210")))
   }
 
   @Test
@@ -177,11 +178,11 @@ class MessageFiltersTest {
     val rule =
         FilterRule(
             sender = sender("HDFCBK", "ICICIB"),
-            body = body("OTP", type = MatchType.CONTAINS_WORD),
+            body = body("OTP", type = MatchType.ENDS_WITH),
             simSlots = listOf(1),
         )
     assertEquals(
-        "Sender contains any of HDFCBK or ICICIB AND Message has the word OTP AND SIM is SIM 2",
+        "Sender contains any of HDFCBK or ICICIB AND Message ends with OTP AND SIM is SIM 2",
         describeRuleText(rule) { "SIM ${it + 1}" },
     )
   }
@@ -195,7 +196,7 @@ class MessageFiltersTest {
             smtpPassword = "",
             filters =
                 MessageFilters(
-                    include = listOf(otpPresetRule().copy(id = "a", simSlots = listOf(0, 1))),
+                    include = listOf(otpRule.copy(id = "a", simSlots = listOf(0, 1))),
                     exclude =
                         listOf(
                             FilterRule(
