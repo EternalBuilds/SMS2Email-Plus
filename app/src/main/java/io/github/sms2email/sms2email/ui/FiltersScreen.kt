@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -272,7 +273,9 @@ internal fun FiltersPage(
               ListItem(
                   modifier = Modifier.clickable { editing = Editing(list, index, rule) },
                   colors = transparentListItem(),
-                  overlineContent = { Text("Rule ${index + 1}") },
+                  overlineContent = {
+                    Text("Rule ${index + 1}", modifier = Modifier.padding(bottom = 6.dp))
+                  },
                   headlineContent = {
                     Text(
                         spansText(describeRule(rule, ::simName)),
@@ -360,65 +363,58 @@ private fun TestMessageDialog(
   // Cleared on every edit, so a result always belongs to what is in the boxes.
   var outcome by remember { mutableStateOf<TestOutcome?>(null) }
 
-  Dialog(onDismissRequest = onDismiss) {
-    Card(
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-    ) {
-      Column(
-          modifier = Modifier.padding(24.dp).verticalScroll(rememberScrollState()),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Text("Test a message", style = MaterialTheme.typography.headlineSmall)
-        OutlinedTextField(
-            value = sender,
-            onValueChange = {
-              sender = it
-              outcome = null
-            },
-            label = { Text("Sender") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = body,
-            onValueChange = {
-              body = it
-              outcome = null
-            },
-            label = { Text("Message") },
-            minLines = 3,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (availableSims.size >= 2) {
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            availableSims.forEach { sim ->
-              FilterChip(
-                  selected = slot == sim.slotIndex,
-                  onClick = {
-                    slot = sim.slotIndex
-                    outcome = null
-                  },
-                  label = { Text(simName(sim.slotIndex)) },
-              )
-            }
-          }
+  ModernDialog(
+      icon = Icons.Outlined.Sms,
+      title = "Test a message",
+      subtitle = "Check whether an SMS would be forwarded. Nothing is sent.",
+      onDismiss = onDismiss,
+      actions = {
+        DialogButtons(
+            dismissLabel = "Close",
+            onDismiss = onDismiss,
+            confirmLabel = "Test",
+        ) {
+          outcome = testOutcome(filters, forwardInputs, SmsEvent.create(sender, body, slotIndex = slot))
         }
-        outcome?.let {
-          ResultBox(it.forward, if (it.forward) "Will be forwarded" else "Will be skipped", it.reason)
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-          TextButton(onClick = onDismiss) { Text("Close") }
-          Spacer(Modifier.size(8.dp))
-          Button(
+      },
+  ) {
+    OutlinedTextField(
+        value = sender,
+        onValueChange = {
+          sender = it
+          outcome = null
+        },
+        label = { Text("Sender") },
+        placeholder = { Text("VM-HDFCBK or +91 98765 43210") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = body,
+        onValueChange = {
+          body = it
+          outcome = null
+        },
+        label = { Text("Message") },
+        minLines = 3,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (availableSims.size >= 2) {
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        availableSims.forEach { sim ->
+          FilterChip(
+              selected = slot == sim.slotIndex,
               onClick = {
-                outcome = testOutcome(filters, forwardInputs, SmsEvent.create(sender, body, slotIndex = slot))
+                slot = sim.slotIndex
+                outcome = null
               },
-          ) {
-            Text("Test")
-          }
+              label = { Text(simName(sim.slotIndex)) },
+          )
         }
       }
+    }
+    outcome?.let {
+      ResultBox(it.forward, if (it.forward) "Will be forwarded" else "Will be skipped", it.reason)
     }
   }
 }

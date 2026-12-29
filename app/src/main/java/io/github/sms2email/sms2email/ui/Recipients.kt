@@ -1,31 +1,50 @@
 package io.github.sms2email.sms2email.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.github.sms2email.sms2email.preferences.looksLikeEmail
 import io.github.sms2email.sms2email.preferences.parseRecipients
 
@@ -48,6 +67,132 @@ internal fun withPending(addresses: List<String>, pending: String): List<String>
 internal fun pendingInvalid(pending: String) =
     parseRecipients(pending).any { !looksLikeEmail(it) }
 
+// ---------------------------------------------------------------------------------------------
+// A wide, rounded dialog with an icon, a title, an optional subtitle and a row of two buttons.
+// Shared by Send to and Test a message.
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+internal fun ModernDialog(
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
+    onDismiss: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+  Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).imePadding(),
+        shape = RoundedCornerShape(28.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+    ) {
+      Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Box(
+              modifier =
+                  Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+              contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(22.dp),
+            )
+          }
+          Spacer(Modifier.size(14.dp))
+          Text(title, style = MaterialTheme.typography.titleLarge)
+        }
+        subtitle?.let {
+          Spacer(Modifier.size(10.dp))
+          Text(
+              it,
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Spacer(Modifier.size(20.dp))
+        Column(
+            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+        Spacer(Modifier.size(24.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            content = actions,
+        )
+      }
+    }
+  }
+}
+
+/** The two buttons of a [ModernDialog]: equal width, the main one on the right. */
+@Composable
+internal fun RowScope.DialogButtons(
+    dismissLabel: String,
+    onDismiss: () -> Unit,
+    confirmLabel: String,
+    confirmEnabled: Boolean = true,
+    onConfirm: () -> Unit,
+) {
+  OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(dismissLabel) }
+  Button(onClick = onConfirm, enabled = confirmEnabled, modifier = Modifier.weight(1f)) {
+    Text(confirmLabel)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Addresses
+// ---------------------------------------------------------------------------------------------
+
+/** One address as a tinted pill, so a list stands out from the card or dialog behind it. */
+@Composable
+private fun AddressRow(address: String, onRemove: () -> Unit) {
+  Row(
+      modifier =
+          Modifier.fillMaxWidth()
+              .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(16.dp))
+              .padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 0.dp),
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box(
+        modifier = Modifier.size(28.dp).background(MaterialTheme.colorScheme.surface, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+      Text(
+          address.firstOrNull()?.uppercase() ?: "?",
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.primary,
+      )
+    }
+    Spacer(Modifier.size(10.dp))
+    // Wraps instead of cutting, so the whole address is always readable.
+    Text(
+        address,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.weight(1f),
+    )
+    IconButton(onClick = onRemove) {
+      Icon(
+          Icons.Outlined.Close,
+          contentDescription = "Remove $address",
+          tint = MaterialTheme.colorScheme.onSecondaryContainer,
+          modifier = Modifier.size(20.dp),
+      )
+    }
+  }
+}
+
 /**
  * A list of addresses, each removable, and a field to add more. Pasting several addresses at once
  * (separated by commas or spaces) adds them all.
@@ -66,18 +211,8 @@ internal fun RecipientsEditor(
     onChange(withPending(addresses, pending))
     onPendingChange("")
   }
-  Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    addresses.forEach { address ->
-      ListItem(
-          colors = transparentListItem(),
-          headlineContent = { Text(address, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-          trailingContent = {
-            IconButton(onClick = { onChange(addresses - address) }) {
-              Icon(Icons.Outlined.Close, contentDescription = "Remove $address")
-            }
-          },
-      )
-    }
+  Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    addresses.forEach { address -> AddressRow(address) { onChange(addresses - address) } }
     OutlinedTextField(
         value = pending,
         onValueChange = onPendingChange,
@@ -92,7 +227,7 @@ internal fun RecipientsEditor(
             Icon(Icons.Outlined.Add, contentDescription = "Add address")
           }
         },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxWidth(),
     )
   }
 }
@@ -106,28 +241,28 @@ internal fun RecipientsDialog(
   var addresses by remember { mutableStateOf(initial) }
   var pending by remember { mutableStateOf("") }
   val result = withPending(addresses, pending)
-  AlertDialog(
-      onDismissRequest = onDismiss,
-      title = { Text("Send to") },
-      text = {
-        RecipientsEditor(
-            addresses = addresses,
-            pending = pending,
-            onPendingChange = { pending = it },
-            onChange = { addresses = it },
-        )
-      },
-      confirmButton = {
-        TextButton(
-            enabled = result.isNotEmpty() && !pendingInvalid(pending),
-            onClick = {
-              onSave(result)
-              onDismiss()
-            },
+  ModernDialog(
+      icon = Icons.Outlined.Email,
+      title = "Send to",
+      subtitle = "Everyone here gets the same email.",
+      onDismiss = onDismiss,
+      actions = {
+        DialogButtons(
+            dismissLabel = "Cancel",
+            onDismiss = onDismiss,
+            confirmLabel = "Save",
+            confirmEnabled = result.isNotEmpty() && !pendingInvalid(pending),
         ) {
-          Text("Save")
+          onSave(result)
+          onDismiss()
         }
       },
-      dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-  )
+  ) {
+    RecipientsEditor(
+        addresses = addresses,
+        pending = pending,
+        onPendingChange = { pending = it },
+        onChange = { addresses = it },
+    )
+  }
 }

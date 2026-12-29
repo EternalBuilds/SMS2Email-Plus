@@ -634,7 +634,7 @@ private fun AddForwardFlow(
                 pending = otherPending,
                 onPendingChange = { otherPending = it },
                 onChange = { otherAddresses = it.joinToString(", ") },
-                modifier = Modifier.padding(bottom = 12.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             )
           }
         }
