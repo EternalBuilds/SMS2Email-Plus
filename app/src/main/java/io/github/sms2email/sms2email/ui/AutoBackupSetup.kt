@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.sms2email.sms2email.backup.MIN_BACKUP_PASSWORD_LENGTH
+import io.github.sms2email.sms2email.backup.canWriteFolder
 import io.github.sms2email.sms2email.backup.dayName
 import io.github.sms2email.sms2email.backup.folderLabel
 import io.github.sms2email.sms2email.backup.formatTime12
@@ -91,13 +92,19 @@ internal fun AutoBackupSetup(
   var hour by remember { mutableStateOf(initial.hour) }
   var minute by remember { mutableStateOf(initial.minute) }
   var folder by remember { mutableStateOf(initial.folderUri) }
-  var protect by remember { mutableStateOf(initial.password.isNotEmpty() || !initial.includeAppPasswords) }
+  // Changing existing backups shows what they use now; a first setup suggests a password.
+  var protect by remember {
+    mutableStateOf(if (editing) initial.password.isNotEmpty() else initial.password.isNotEmpty() || !initial.includeAppPasswords)
+  }
   var password by remember { mutableStateOf(initial.password) }
   var confirm by remember { mutableStateOf(initial.password) }
   var include by remember { mutableStateOf(initial.includeAppPasswords) }
   var keepText by remember { mutableStateOf(initial.keepCount.toString()) }
   // Errors are shown only after the first try, so an empty form does not start out red.
-  var tried by remember { mutableStateOf(false) }
+  // ...except when the page is opened to fix a folder the app lost access to.
+  var tried by remember {
+    mutableStateOf(initial.folderUri.isNotBlank() && !canWriteFolder(context, initial.folderUri))
+  }
   var confirming by remember { mutableStateOf<Pair<String, String>?>(null) }
 
   val pickFolder =
@@ -111,7 +118,12 @@ internal fun AutoBackupSetup(
       }
 
   val keep = keepText.toIntOrNull()
-  val folderError = if (folder.isBlank()) "Choose a folder for the backups." else null
+  val folderError =
+      when {
+        folder.isBlank() -> "Choose a folder for the backups."
+        !canWriteFolder(context, folder) -> "Allow access to this folder again: tap to choose it."
+        else -> null
+      }
   val passwordError =
       when {
         !protect -> null
@@ -160,9 +172,6 @@ internal fun AutoBackupSetup(
                       .padding(horizontal = 16.dp, vertical = 12.dp),
               verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            if (tried && firstError != null) {
-              Text(firstError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-            }
             Button(
                 onClick = {
                   tried = true

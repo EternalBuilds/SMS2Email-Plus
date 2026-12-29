@@ -150,6 +150,42 @@ class BackupTest {
             listOf("SMS2Email-Plus-backup-2026-12-29-0200.json", "SMS2Email-Plus-backup-2026-12-29-0200 (1).json"), 1))
   }
 
+  private val auto =
+      BackupSettings(
+          enabled = true,
+          frequency = BackupFrequency.WEEKLY,
+          dayOfWeek = 7,
+          hour = 21,
+          minute = 30,
+          folderUri = "content://tree/primary%3ADownload%2FBackups",
+          password = "auto-secret-1",
+          keepCount = 7,
+      )
+
+  @Test
+  fun automaticBackupSettingsTravelWithTheBackup() {
+    val text = writeBackup(listOf(forward), "file-pass-1", false, "x", auto)
+    val restored = decryptBackup(readBackup(text) as BackupFile.Encrypted, "file-pass-1")
+    assertEquals(auto, restored.autoBackup)
+    assertFalse(restored.autoBackupWasProtected)
+  }
+
+  @Test
+  fun aPlainFileNeverHoldsTheAutomaticBackupPassword() {
+    val text = writeBackup(listOf(forward), "", false, "x", auto)
+    assertFalse(text.contains("auto-secret-1"))
+    val restored = plain(text)
+    // Without its password the protected schedule must not quietly turn into plain backups.
+    assertFalse(restored.autoBackup!!.enabled)
+    assertTrue(restored.autoBackupWasProtected)
+    assertEquals(auto.folderUri, restored.autoBackup!!.folderUri)
+    assertEquals(7, restored.autoBackup!!.keepCount)
+
+    val unprotected = plain(writeBackup(listOf(forward), "", false, "x", auto.copy(password = "")))
+    assertTrue(unprotected.autoBackup!!.enabled)
+    assertFalse(unprotected.autoBackupWasProtected)
+  }
+
   @Test
   fun timesAreShownIn12HourFormat() {
     assertEquals("12:00 AM", io.github.sms2email.sms2email.backup.formatTime12(0, 0))

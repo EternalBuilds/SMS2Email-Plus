@@ -51,6 +51,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import io.github.sms2email.sms2email.preferences.senderAddress
+import io.github.sms2email.sms2email.backup.canWriteFolder
+import io.github.sms2email.sms2email.backup.ImportFollowUp
+import androidx.compose.material.icons.outlined.Info
+import io.github.sms2email.sms2email.AboutActivity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.sms2email.sms2email.backup.BackupContents
 import io.github.sms2email.sms2email.backup.BackupException
@@ -119,6 +125,7 @@ private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -
 
 @Composable
 internal fun SettingsPage(onOpenBackup: () -> Unit, onBack: () -> Unit) {
+  val context = LocalContext.current
   SubPage("Settings", onBack) {
     SectionHeader("Data")
     SectionCard {
@@ -128,6 +135,17 @@ internal fun SettingsPage(onOpenBackup: () -> Unit, onBack: () -> Unit) {
           leadingContent = { Icon(Icons.Outlined.Backup, contentDescription = null) },
           headlineContent = { Text("Backup & restore") },
           supportingContent = { Text("Export, import and automatic backups") },
+          trailingContent = { Chevron() },
+      )
+    }
+    SectionHeader("About")
+    SectionCard {
+      ListItem(
+          modifier = Modifier.clickable { context.startActivity(Intent(context, AboutActivity::class.java)) },
+          colors = transparentListItem(),
+          leadingContent = { Icon(Icons.Outlined.Info, contentDescription = null) },
+          headlineContent = { Text("About and licences") },
+          supportingContent = { Text("Version, source code and open-source licences") },
           trailingContent = { Chevron() },
       )
     }
@@ -151,14 +169,16 @@ private sealed interface ImportStep {
 }
 
 @Composable
-internal fun BackupPage(context: Context, config: AppConfig, onBack: () -> Unit) {
+internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean = false, onBack: () -> Unit) {
   val scope = rememberCoroutineScope()
   val backup = config.backup
   var exporting by remember { mutableStateOf(false) }
   var pendingExport by remember { mutableStateOf<String?>(null) }
   var importStep by remember { mutableStateOf<ImportStep?>(null) }
   var importError by remember { mutableStateOf<String?>(null) }
-  var settingUp by rememberSaveable { mutableStateOf(false) }
+  var settingUp by rememberSaveable { mutableStateOf(openSetup) }
+  var followUp by remember { mutableStateOf<ImportFollowUp?>(null) }
+  var importedCount by remember { mutableStateOf(0) }
 
   fun changeBackup(transform: (BackupSettings) -> BackupSettings) {
     scope.launch {
@@ -256,21 +276,13 @@ internal fun BackupPage(context: Context, config: AppConfig, onBack: () -> Unit)
           leadingContent = { Icon(Icons.Outlined.Schedule, contentDescription = null) },
           headlineContent = { Text("Automatic backup") },
           supportingContent = {
-            Column {
-              Text(
-                  if (backup.enabled)
-                      "${scheduleSummary(backup)} · ${folderLabel(backup.folderUri)} · " +
-                          if (backup.password.isNotEmpty()) "password protected" else "no password"
-                  else "Off")
-              lastBackupText(backup)?.let { (text, failed) ->
-                Text(
-                    text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-              }
-            }
+            val last = lastBackupText(backup)
+            Text(
+                last?.first ?: if (backup.enabled) "No backup yet" else "Off",
+                color =
+                    if (last?.second == true) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           },
           trailingContent = {
             // Turning it on opens the setup page; it is only switched on once everything is set.
@@ -284,7 +296,10 @@ internal fun BackupPage(context: Context, config: AppConfig, onBack: () -> Unit)
       )
       if (backup.enabled) {
         RowDivider()
-        Row(modifier = Modifier.padding(horizontal = 8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
           TextButton(onClick = { settingUp = true }) { Text("Change settings") }
           TextButton(
               onClick = {
@@ -321,7 +336,9 @@ internal fun BackupPage(context: Context, config: AppConfig, onBack: () -> Unit)
       exporting = false
       scope.launch {
         pendingExport =
-            withContext(Dispatchers.Default) { writeBackup(config.emails, password, include, appVersion(context)) }
+            withContext(Dispatchers.Default) {
+              writeBackup(config.emails, password, include, appVersion(context), config.backup)
+            }
         saveFile.launch(backupFileName(LocalDateTime.now()))
       }
     }
@@ -360,14 +377,78 @@ internal fun BackupPage(context: Context, config: AppConfig, onBack: () -> Unit)
           scope.launch {
             val forwards = prepareImport(step.contents, config.emails, keepIds = replace)
             if (replace) replaceEmails(context, forwards) else addEmails(context, forwards)
-            Toast.makeText(
-                    context,
-                    "Imported ${forwards.size} ${if (forwards.size == 1) "forward" else "forwards"}",
-                    Toast.LENGTH_LONG)
-                .show()
+            val imported = step.contents.autoBackup
+            if (imported != null) {
+              updateBackup(context) { current ->
+                imported.copy(lastRunAt = current.lastRunAt, lastOk = current.lastOk, lastMessage = current.lastMessage)
+              }
+              scheduleAutoBackup(context)
+            }
+            followUp =
+                ImportFollowUp(
+                    accountsWithoutPassword =
+                        forwards.filter { it.smtpPassword.isEmpty() }.map { it.senderAddress() }.distinct(),
+                    folderNeedsAccess =
+                        imported != null && imported.enabled && !canWriteFolder(context, imported.folderUri),
+                    autoBackupPasswordMissing = step.contents.autoBackupWasProtected,
+                )
+            importedCount = forwards.size
           }
         }
     null -> {}
+  }
+  followUp?.let { todo ->
+    ImportDoneDialog(
+        count = importedCount,
+        todo = todo,
+        onDismiss = { followUp = null },
+        onFixBackup = {
+          followUp = null
+          settingUp = true
+        },
+    )
+  }
+}
+
+/** After an import: what came in, and each thing the user still has to do. */
+@Composable
+private fun ImportDoneDialog(count: Int, todo: ImportFollowUp, onDismiss: () -> Unit, onFixBackup: () -> Unit) {
+  val backupTodo = todo.folderNeedsAccess || todo.autoBackupPasswordMissing
+  ModernDialog(
+      icon = Icons.Outlined.FileDownload,
+      title = "Import done",
+      subtitle = "Imported $count ${if (count == 1) "forward" else "forwards"}.",
+      onDismiss = onDismiss,
+      actions = {
+        if (backupTodo) DialogButtons("Later", onDismiss, "Set up backup", onConfirm = onFixBackup)
+        else DialogButtons("Close", onDismiss, "OK", onConfirm = onDismiss)
+      },
+  ) {
+    if (todo.isEmpty) {
+      ResultBox(true, "Everything is ready", "All forwards and settings came across.")
+    }
+    if (todo.accountsWithoutPassword.isNotEmpty()) {
+      Banner(
+          BannerTone.WARN,
+          "Enter app passwords",
+          "The file has no app password for " + todo.accountsWithoutPassword.joinToString() +
+              ". Open the account from the home page to add it.",
+      )
+    }
+    if (todo.folderNeedsAccess) {
+      Banner(
+          BannerTone.WARN,
+          "Allow the backup folder again",
+          "Android does not carry folder access over. Choose the folder again so automatic backups can save.",
+      )
+    }
+    if (todo.autoBackupPasswordMissing) {
+      Banner(
+          BannerTone.WARN,
+          "Automatic backup is off",
+          "It used a password that is not in this file. Set it again to turn automatic backup back on.",
+      )
+    }
   }
 }
 

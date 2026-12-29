@@ -99,6 +99,7 @@ import io.github.sms2email.sms2email.preferences.EmailProvider
 import io.github.sms2email.sms2email.preferences.SenderAccount
 import io.github.sms2email.sms2email.preferences.SimInput
 import io.github.sms2email.sms2email.preferences.activeSimCards
+import io.github.sms2email.sms2email.backup.canWriteFolder
 import io.github.sms2email.sms2email.preferences.addEmail
 import io.github.sms2email.sms2email.preferences.configFlow
 import io.github.sms2email.sms2email.preferences.looksLikeEmail
@@ -135,6 +136,7 @@ private const val FORWARD = "forward:"
 private const val SENDER = "sender:"
 private const val SETTINGS = "settings"
 private const val BACKUP = "backup"
+private const val BACKUP_SETUP = "backup:setup"
 
 @Composable
 fun SettingsScreen(
@@ -159,7 +161,9 @@ fun SettingsScreen(
     syncInputs(context, availableSims)
   }
   var route by rememberSaveable { mutableStateOf(HOME) }
-  BackHandler(enabled = route != HOME && route != ADD) { route = if (route == BACKUP) SETTINGS else HOME }
+  BackHandler(enabled = route != HOME && route != ADD) {
+    route = if (route == BACKUP || route == BACKUP_SETUP) SETTINGS else HOME
+  }
 
   val loaded = config ?: return
   val senders = senderAccounts(loaded.emails)
@@ -194,7 +198,13 @@ fun SettingsScreen(
         }
       }
       route == SETTINGS -> SettingsPage(onOpenBackup = { route = BACKUP }, onBack = { route = HOME })
-      route == BACKUP -> BackupPage(context = context, config = loaded, onBack = { route = SETTINGS })
+      route == BACKUP || route == BACKUP_SETUP ->
+          BackupPage(
+              context = context,
+              config = loaded,
+              openSetup = route == BACKUP_SETUP,
+              onBack = { route = SETTINGS },
+          )
       route.startsWith(SENDER) -> {
         val account = senders.firstOrNull { it.key == route.removePrefix(SENDER) }
         if (account == null) {
@@ -226,6 +236,7 @@ fun SettingsScreen(
               onOpenForward = { route = FORWARD + it },
               onOpenSender = { route = SENDER + it },
               onOpenSettings = { route = SETTINGS },
+              onFixBackup = { route = BACKUP_SETUP },
           )
     }
   }
@@ -251,6 +262,7 @@ private fun HomePage(
     onOpenForward: (String) -> Unit,
     onOpenSender: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onFixBackup: () -> Unit,
 ) {
   val scope = rememberCoroutineScope()
   val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -272,10 +284,6 @@ private fun HomePage(
               IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Outlined.Settings, contentDescription = "Settings")
               }
-              IconButton(
-                  onClick = { context.startActivity(Intent(context, AboutActivity::class.java)) }) {
-                    Icon(Icons.Outlined.Info, contentDescription = "About and licences")
-                  }
             },
             scrollBehavior = scrollBehavior,
             colors = TopAppBarDefaults.topAppBarColors(containerColor = pageBackground()),
@@ -325,6 +333,28 @@ private fun HomePage(
                     "avoid it; it does not need to stay connected.",
             action = "Pair",
             onAction = onPairCompanion,
+        )
+      }
+      // Things left to do, for example after an import: like the permission banners, until done.
+      if (config.backup.enabled && !canWriteFolder(context, config.backup.folderUri)) {
+        Spacer(Modifier.height(10.dp))
+        Banner(
+            tone = BannerTone.WARN,
+            title = "Automatic backup can't save",
+            text = "Allow access to the backup folder again.",
+            action = "Fix",
+            onAction = onFixBackup,
+        )
+      }
+      val noPassword = senders.filter { it.sample.smtpPassword.isEmpty() }
+      noPassword.forEach { account ->
+        Spacer(Modifier.height(10.dp))
+        Banner(
+            tone = BannerTone.WARN,
+            title = "App password needed",
+            text = "${account.address} has no app password, so its forwards cannot send.",
+            action = "Add",
+            onAction = { onOpenSender(account.key) },
         )
       }
       if (isSmsPermissionGranted && !isNotificationPermissionGranted) {
@@ -415,7 +445,7 @@ private fun HomePage(
       }
 
       if (senders.isNotEmpty()) {
-        SectionHeader("Send from")
+        SectionHeader("Accounts")
         SectionCard {
           senders.forEachIndexed { index, account ->
             if (index > 0) RowDivider()

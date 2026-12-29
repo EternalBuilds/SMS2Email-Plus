@@ -17,14 +17,16 @@
 - **Brand-new UI:** set up a forward in three short steps, send it to one or more addresses, and see at a glance where your SMS go.
 - **PGP encryption:** optionally sign and encrypt every forwarded SMS with a PGP app on your phone, such as OpenKeychain.
 - **SMS filtering:** choose for each forward which SMS it sends, by sender, message text and SIM, with Include and Exclude rules and a built-in tester.
+- **Backup & restore:** export all settings to a file, optionally password protected, import them on another phone, and keep automatic daily, weekly or monthly backups in a folder you choose.
 
 <p align="center">
-  <img src="metadata/en-US/images/phoneScreenshots/1_home_light.png" alt="Home with two forwards" width="16%" />
-  <img src="metadata/en-US/images/phoneScreenshots/2_step1_new.png" alt="Add forward: send from" width="16%" />
-  <img src="metadata/en-US/images/phoneScreenshots/3_step3.png" alt="Add forward: options" width="16%" />
-  <img src="metadata/en-US/images/phoneScreenshots/4_filters.png" alt="SMS filters" width="16%" />
-  <img src="metadata/en-US/images/phoneScreenshots/5_forward_keys.png" alt="A forward with PGP encryption" width="16%" />
-  <img src="metadata/en-US/images/phoneScreenshots/6_home_dark.png" alt="Home in dark mode" width="16%" />
+  <img src="metadata/en-US/images/phoneScreenshots/1_home_light.png" alt="Home with two forwards" width="13.5%" />
+  <img src="metadata/en-US/images/phoneScreenshots/2_step1_new.png" alt="Add forward: send from" width="13.5%" />
+  <img src="metadata/en-US/images/phoneScreenshots/3_step3.png" alt="Add forward: options" width="13.5%" />
+  <img src="metadata/en-US/images/phoneScreenshots/4_filters.png" alt="SMS filters" width="13.5%" />
+  <img src="metadata/en-US/images/phoneScreenshots/5_forward_keys.png" alt="A forward with PGP encryption" width="13.5%" />
+  <img src="metadata/en-US/images/phoneScreenshots/6_home_dark.png" alt="Home in dark mode" width="13.5%" />
+  <img src="metadata/en-US/images/phoneScreenshots/7_backup.png" alt="Backup and restore" width="13.5%" />
 </p>
 
 ## Download

@@ -30,8 +30,8 @@ android {
     minSdk = 29
     targetSdk = 37
     // Upstream versionCode x 100 + fork release, so 6301 = upstream 1.4.6 (63), plus.1.
-    versionCode = 6302
-    versionName = "1.4.6-plus.2"
+    versionCode = 6303
+    versionName = "1.4.6-plus.3"
     base.archivesName = "SMS2Email-Plus-v" + versionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

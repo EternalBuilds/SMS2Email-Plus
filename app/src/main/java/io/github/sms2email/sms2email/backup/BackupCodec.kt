@@ -2,6 +2,9 @@ package io.github.sms2email.sms2email.backup
 
 import io.github.sms2email.sms2email.PgpMode
 import io.github.sms2email.sms2email.SmtpEncryptionMode
+import io.github.sms2email.sms2email.preferences.BackupFrequency
+import io.github.sms2email.sms2email.preferences.BackupSettings
+import io.github.sms2email.sms2email.preferences.DEFAULT_BACKUP_KEEP
 import io.github.sms2email.sms2email.preferences.EmailPreference
 import io.github.sms2email.sms2email.preferences.FilterRule
 import io.github.sms2email.sms2email.preferences.MatchType
@@ -64,11 +67,25 @@ fun backupsToDelete(names: List<String>, keep: Int): List<String> =
 
 class BackupException(message: String) : Exception(message)
 
+/** Things the user has to do after an import, shown once and then as banners on the home page. */
+data class ImportFollowUp(
+    val accountsWithoutPassword: List<String>,
+    val folderNeedsAccess: Boolean,
+    val autoBackupPasswordMissing: Boolean,
+) {
+  val isEmpty: Boolean
+    get() = accountsWithoutPassword.isEmpty() && !folderNeedsAccess && !autoBackupPasswordMissing
+}
+
 /** What an import found in a file. */
 data class BackupContents(
     val forwards: List<EmailPreference>,
     val includesAppPasswords: Boolean,
     val createdAt: String,
+    /** The automatic backup settings, if the file has them. The folder permission does not travel. */
+    val autoBackup: BackupSettings? = null,
+    /** The automatic backup used a password that this file does not contain. */
+    val autoBackupWasProtected: Boolean = false,
 ) {
   val accountCount: Int
     get() = forwards.map { it.senderKey() }.distinct().size
@@ -87,12 +104,15 @@ fun writeBackup(
     password: String,
     includeAppPasswordsWhenPlain: Boolean,
     appVersion: String,
+    autoBackup: BackupSettings? = null,
     now: Instant = Instant.now(),
     random: SecureRandom = SecureRandom(),
 ): String {
   val encrypted = password.isNotEmpty()
   val withPasswords = encrypted || includeAppPasswordsWhenPlain
   val settings = settingsJson(forwards, withPasswords)
+  // The automatic backup password is a secret too: only inside an encrypted file.
+  autoBackup?.let { settings.put("autoBackup", it.toJson(includePassword = encrypted)) }
   val document =
       JSONObject()
           .put("format", BACKUP_FORMAT)
@@ -251,7 +271,13 @@ private fun parseSettings(settings: JSONObject?, createdAt: String): BackupConte
       } catch (_: JSONException) {
         throw BackupException("This backup file is damaged.")
       }
-  return BackupContents(forwards, settings.optBoolean("includesAppPasswords"), createdAt)
+  return BackupContents(
+      forwards,
+      settings.optBoolean("includesAppPasswords"),
+      createdAt,
+      settings.optJSONObject("autoBackup")?.let(::parseAutoBackup),
+      settings.optJSONObject("autoBackup")?.let { it.optBoolean("passwordProtected") && it.optString("password").isEmpty() } ?: false,
+  )
 }
 
 private fun parseForward(j: JSONObject): EmailPreference {
@@ -296,6 +322,35 @@ private fun parseForward(j: JSONObject): EmailPreference {
           ),
   )
 }
+
+private fun BackupSettings.toJson(includePassword: Boolean): JSONObject =
+    JSONObject()
+        .put("enabled", enabled)
+        .put("frequency", frequency.name)
+        .put("dayOfWeek", dayOfWeek)
+        .put("dayOfMonth", dayOfMonth)
+        .put("hour", hour)
+        .put("minute", minute)
+        .put("folder", folderUri)
+        .put("keep", keepCount)
+        .put("includeAppPasswords", includeAppPasswords)
+        .put("passwordProtected", password.isNotEmpty())
+        .apply { if (includePassword && password.isNotEmpty()) put("password", password) }
+
+private fun parseAutoBackup(j: JSONObject) =
+    BackupSettings(
+        frequency = enumOr(j.optString("frequency"), BackupFrequency.DAILY),
+        dayOfWeek = j.optInt("dayOfWeek", 7).takeIf { it in 1..7 } ?: 7,
+        dayOfMonth = j.optInt("dayOfMonth", 1).takeIf { it in 1..28 } ?: 1,
+        hour = j.optInt("hour", 2).coerceIn(0, 23),
+        minute = j.optInt("minute", 0).coerceIn(0, 59),
+        folderUri = j.optString("folder"),
+        keepCount = j.optInt("keep", DEFAULT_BACKUP_KEEP).takeIf { it >= 1 } ?: DEFAULT_BACKUP_KEEP,
+        includeAppPasswords = j.optBoolean("includeAppPasswords"),
+        password = j.optString("password"),
+        // Protected backups whose password was not in the file must not quietly become plain.
+        enabled = j.optBoolean("enabled") && !(j.optBoolean("passwordProtected") && j.optString("password").isEmpty()),
+    )
 
 private fun parseRule(j: JSONObject) =
     FilterRule(

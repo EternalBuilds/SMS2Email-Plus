@@ -79,7 +79,7 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
       if (settings.folderUri.isBlank()) throw BackupException("No backup folder is chosen.")
       val text =
           withContext(Dispatchers.Default) {
-            writeBackup(config.emails, settings.password, settings.includeAppPasswords, appVersion(app))
+            writeBackup(config.emails, settings.password, settings.includeAppPasswords, appVersion(app), settings)
           }
       withContext(Dispatchers.IO) {
         writeToFolder(app, Uri.parse(settings.folderUri), backupFileName(LocalDateTime.now()), text)
@@ -140,6 +140,11 @@ internal fun deleteOldBackups(context: Context, treeUri: Uri, keep: Int) {
     }
   }
 }
+
+/** True when the app may still write to [uri]; false after a reinstall, an import or a revoke. */
+fun canWriteFolder(context: Context, uri: String): Boolean =
+    uri.isNotBlank() &&
+        context.contentResolver.persistedUriPermissions.any { it.uri.toString() == uri && it.isWritePermission }
 
 /** This app's version name, recorded in each backup. */
 fun appVersion(context: Context): String =
