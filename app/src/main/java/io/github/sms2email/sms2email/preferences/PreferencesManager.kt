@@ -165,7 +165,7 @@ internal fun EmailProto.toModel() =
     EmailPreference(
         id = id,
         enabled = enabled,
-        emailTo = emailTo,
+        recipients = parseRecipients(emailTo),
         smtpHost = smtpHost.ifBlank { "smtp.gmail.com" },
         smtpPort = smtpPort.takeIf { it > 0 } ?: 465,
         smtpUser = smtpUser,
@@ -195,7 +195,7 @@ internal fun EmailPreference.toProto() =
     EmailProto.newBuilder()
         .setId(id)
         .setEnabled(enabled)
-        .setEmailTo(emailTo)
+        .setEmailTo(recipients.joinToString(", "))
         .setSmtpHost(smtpHost)
         .setSmtpPort(smtpPort)
         .setSmtpUser(smtpUser)
@@ -210,6 +210,10 @@ internal fun EmailPreference.toProto() =
         .addAllIncludeRules(filters.include.map { it.toProto() })
         .addAllExcludeRules(filters.exclude.map { it.toProto() })
         .build()
+
+/** Splits a stored or typed list of addresses on commas, semicolons and whitespace. */
+fun parseRecipients(text: String): List<String> =
+    text.split(',', ';', ' ', '\n', '\t').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
 
 private fun RuleProto.toModel() =
     FilterRule(

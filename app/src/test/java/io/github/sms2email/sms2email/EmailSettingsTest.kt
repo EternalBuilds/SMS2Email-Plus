@@ -4,6 +4,7 @@ import io.github.sms2email.sms2email.EmailPreference as EmailProto
 import io.github.sms2email.sms2email.preferences.AesGcmSecretCipher
 import io.github.sms2email.sms2email.preferences.EmailPreference
 import io.github.sms2email.sms2email.preferences.SecretCipher
+import io.github.sms2email.sms2email.preferences.parseRecipients
 import io.github.sms2email.sms2email.preferences.passwordCipher
 import io.github.sms2email.sms2email.preferences.toModel
 import io.github.sms2email.sms2email.preferences.toProto
@@ -34,7 +35,7 @@ class EmailSettingsTest {
       EmailPreference(
           id = "a",
           enabled = true,
-          emailTo = "to@example.com",
+          recipients = listOf("to@example.com"),
           smtpUser = "user",
           smtpPassword = "pw",
           fromEmail = "from@example.com",
@@ -92,5 +93,45 @@ class EmailSettingsTest {
             EmailProto.newBuilder().setId("x").setPgpModeValue(99).build().toByteArray())
 
     assertEquals(PgpMode.PGP_MODE_SIGN_AND_ENCRYPT, fromNewerVersion.toModel().pgpMode)
+  }
+
+  @Test
+  fun severalRecipientsAreSavedAndLoaded() {
+    val email =
+        EmailPreference(
+            "multi",
+            true,
+            recipients = listOf("a@example.com", "b@example.org"),
+            smtpPassword = "secret",
+        )
+    val proto = email.toProto()
+    assertEquals("a@example.com, b@example.org", proto.emailTo)
+    assertEquals(email.recipients, proto.toModel().recipients)
+  }
+
+  @Test
+  fun aSingleAddressFromAnOlderVersionStillLoads() {
+    val proto = EmailProto.newBuilder().setId("old").setEmailTo("me@example.com").build()
+    assertEquals(listOf("me@example.com"), proto.toModel().recipients)
+  }
+
+  @Test
+  fun recipientListsAreSplitAndDeduplicated() {
+    assertEquals(
+        listOf("a@x.com", "b@y.com", "c@z.com"),
+        parseRecipients(" a@x.com, b@y.com;c@z.com  A@X.com\n"),
+    )
+    assertEquals(emptyList<String>(), parseRecipients(" , "))
+  }
+
+  @Test
+  fun everyRecipientMustBeAnAddress() {
+    val ok =
+        EmailPreference(
+            "c", true, recipients = listOf("a@x.com"), smtpUser = "u", smtpPassword = "p",
+            fromEmail = "u@x.com")
+    assertTrue(ok.isConfigured())
+    assertFalse(ok.copy(recipients = listOf("a@x.com", "nope")).isConfigured())
+    assertFalse(ok.copy(recipients = emptyList()).isConfigured())
   }
 }

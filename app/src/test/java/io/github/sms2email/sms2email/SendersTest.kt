@@ -20,7 +20,7 @@ class SendersTest {
       EmailPreference(
           id = id,
           enabled = true,
-          emailTo = to,
+          recipients = listOf(to),
           smtpHost = "smtp.gmail.com",
           smtpPort = 465,
           smtpUser = user,
@@ -64,7 +64,7 @@ class SendersTest {
   fun reusingAnAccountCopiesOnlyItsSignIn() {
     val account = forward("a", "me@gmail.com")
     val newForward =
-        EmailPreference("b", true, emailTo = "family@outlook.com", pgpProvider = "app")
+        EmailPreference("b", true, recipients = listOf("family@outlook.com"), pgpProvider = "app")
             .withSenderOf(account)
 
     assertEquals("family@outlook.com", newForward.emailTo)

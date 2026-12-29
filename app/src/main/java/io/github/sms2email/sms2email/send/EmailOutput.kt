@@ -55,7 +55,8 @@ suspend fun sendEmail(context: Context, event: SmsEvent, email: EmailPreference)
           )
       val message: Message = MimeMessage(session)
       message.setFrom(InternetAddress(email.fromEmail))
-      message.setRecipients(Message.RecipientType.TO, InternetAddress.parse(email.emailTo))
+      message.setRecipients(
+          Message.RecipientType.TO, email.recipients.map { InternetAddress(it) }.toTypedArray())
       if (email.pgpMode == PgpMode.PGP_MODE_OFF) {
         message.subject = "SMS from ${event.sender}"
         message.setText(event.body)

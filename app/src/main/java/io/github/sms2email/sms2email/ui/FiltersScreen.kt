@@ -248,21 +248,22 @@ internal fun FiltersPage(
         }
 
         listOf(FilterList.INCLUDE, FilterList.EXCLUDE).forEach { list ->
+          // Same style as the app's other section headers (Privacy, Which SMS).
           Row(
-              verticalAlignment = Alignment.Bottom,
-              modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp),
           ) {
             Text(
                 list.title(),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
             )
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.size(6.dp))
             Text(
                 list.meaning(),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 2.dp),
             )
           }
           SectionCard {
@@ -271,6 +272,7 @@ internal fun FiltersPage(
               ListItem(
                   modifier = Modifier.clickable { editing = Editing(list, index, rule) },
                   colors = transparentListItem(),
+                  overlineContent = { Text("Rule ${index + 1}") },
                   headlineContent = {
                     Text(
                         spansText(describeRule(rule, ::simName)),
@@ -486,8 +488,8 @@ private fun RuleEditor(
   }
   val simChoices =
       (availableSims.map { it.slotIndex } + initial.simSlots.orEmpty()).distinct().sorted()
-  val offSims =
-      draft.simSlots.orEmpty().filter { slot -> forwardInputs.any { it.slotIndex == slot && !it.enabled } }
+  // SIMs the forward's own SIM cards choice turns off; marked in the list below.
+  val offSims = forwardInputs.filter { !it.enabled }.map { it.slotIndex }.toSet()
 
   Dialog(
       onDismissRequest = onDismiss,
@@ -543,7 +545,7 @@ private fun RuleEditor(
       ) {
         ConditionCard(
             title = "Sender",
-            hint = "Spaces, dashes and +91 are ignored.",
+            hint = "Spaces, dashes and country codes like +91 are ignored.",
             condition = sender,
             pending = senderPending,
             onPendingChange = { senderPending = it },
@@ -575,7 +577,9 @@ private fun RuleEditor(
             }
             simChoices.forEach { slot ->
               RowDivider()
-              val label = availableSims.firstOrNull { it.slotIndex == slot }?.label ?: "Not detected"
+              val label =
+                  (availableSims.firstOrNull { it.slotIndex == slot }?.label ?: "Not detected") +
+                      if (slot in offSims) " · turned off for this forward" else ""
               ListItem(
                   modifier =
                       Modifier.clickable {
@@ -602,16 +606,6 @@ private fun RuleEditor(
               Text(spansText(describeRule(draft, ::simName)), style = MaterialTheme.typography.bodyMedium)
             }
           }
-        }
-        if (offSims.isNotEmpty()) {
-          Banner(
-              BannerTone.WARN,
-              "Part of this rule never matches",
-              offSims.joinToString { simName(it) } + " is turned off for this forward.",
-          )
-        }
-        problems.firstOrNull()?.let {
-          Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
       }
     }

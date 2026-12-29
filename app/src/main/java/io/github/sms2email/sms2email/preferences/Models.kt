@@ -18,7 +18,8 @@ data class SimInput(
 data class EmailPreference(
     val id: String,
     val enabled: Boolean,
-    val emailTo: String = "",
+    /** Every address the SMS is sent to, in one email. */
+    val recipients: List<String> = emptyList(),
     val smtpHost: String = "smtp.gmail.com",
     val smtpPort: Int = 465,
     val smtpUser: String = "",
@@ -39,8 +40,13 @@ data class EmailPreference(
           smtpUser.isNotBlank() &&
           smtpPassword.isNotBlank() &&
           fromEmail.isNotBlank() &&
-          emailTo.isNotBlank() &&
+          recipients.isNotEmpty() &&
+          recipients.all { looksLikeEmail(it) } &&
           isPgpConfigured()
+
+  /** The recipients for display, for example "a@x.com, b@y.com". */
+  val emailTo: String
+    get() = recipients.joinToString(", ")
 
   fun isPgpConfigured() =
       when (pgpMode) {

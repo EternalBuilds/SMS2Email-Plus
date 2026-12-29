@@ -79,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
@@ -98,6 +99,7 @@ import io.github.sms2email.sms2email.preferences.addEmail
 import io.github.sms2email.sms2email.preferences.configFlow
 import io.github.sms2email.sms2email.preferences.looksLikeEmail
 import io.github.sms2email.sms2email.preferences.newEmailPreference
+import io.github.sms2email.sms2email.preferences.parseRecipients
 import io.github.sms2email.sms2email.preferences.removeEmail
 import io.github.sms2email.sms2email.preferences.senderAccounts
 import io.github.sms2email.sms2email.preferences.senderAddress
@@ -330,9 +332,9 @@ private fun HomePage(
           ListItem(
               modifier = Modifier.clickable { onOpenForward(email.id) },
               colors = transparentListItem(),
-              leadingContent = { LetterAvatar(email.emailTo, StepTint.GREEN) },
+              leadingContent = { LetterAvatar(email.recipients.firstOrNull().orEmpty(), StepTint.GREEN) },
               headlineContent = {
-                Text(email.emailTo.ifBlank { "Not set up" }, maxLines = 1)
+                Text(recipientsLabel(email.recipients).ifBlank { "Not set up" }, maxLines = 1)
               },
               supportingContent =
                   if (email.isConfigured()) null
@@ -436,7 +438,9 @@ private fun AddForwardFlow(
   var username by rememberSaveable { mutableStateOf("") }
   // Send to.
   var sameAddress by rememberSaveable { mutableStateOf(true) }
-  var otherAddress by rememberSaveable { mutableStateOf("") }
+  // Kept as text so it survives rotation; parsed into addresses where used.
+  var otherAddresses by rememberSaveable { mutableStateOf("") }
+  var otherPending by rememberSaveable { mutableStateOf("") }
   // Options, kept on a draft so the PGP key choosers can write to it.
   var draft by remember { mutableStateOf(newEmailPreference()) }
   var testing by remember { mutableStateOf(false) }
@@ -470,7 +474,9 @@ private fun AddForwardFlow(
                     fromEmail = address.trim(),
                 )
       } else senders.firstOrNull { it.key == senderChoice }?.sample
-  val sendTo = if (sameAddress) senderEmail?.senderAddress().orEmpty() else otherAddress.trim()
+  val sendTo: List<String> =
+      if (sameAddress) listOfNotNull(senderEmail?.senderAddress()?.takeIf { it.isNotBlank() })
+      else withPending(parseRecipients(otherAddresses), otherPending)
 
   JourneyScaffold(
       title = "Add forward",
@@ -480,7 +486,8 @@ private fun AddForwardFlow(
       primaryEnabled =
           when (step) {
             1 -> senderEmail != null
-            2 -> looksLikeEmail(sendTo)
+            2 -> sendTo.isNotEmpty() && sendTo.all(::looksLikeEmail) &&
+                (sameAddress || !pendingInvalid(otherPending))
             else -> draft.pgpMode == PgpMode.PGP_MODE_OFF || draft.isPgpConfigured()
           },
       onPrimary = {
@@ -489,7 +496,7 @@ private fun AddForwardFlow(
           2 -> {
             draft =
                 draft.withSenderOf(senderEmail!!).copy(
-                    emailTo = sendTo,
+                    recipients = sendTo,
                     inputs = draft.inputs.ifEmpty { allSims(availableSims) },
                 )
             step = 3
@@ -617,17 +624,17 @@ private fun AddForwardFlow(
           ListItem(
               modifier = Modifier.clickable { sameAddress = false },
               colors = transparentListItem(),
-              headlineContent = { Text("Another address") },
+              headlineContent = { Text("Other addresses") },
+              supportingContent = { Text("One or more, all sent the same email") },
               trailingContent = { RadioButton(selected = !sameAddress, onClick = null) },
           )
           if (!sameAddress) {
-            OutlinedTextField(
-                value = otherAddress,
-                onValueChange = { otherAddress = it },
-                label = { Text("Email address") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            RecipientsEditor(
+                addresses = parseRecipients(otherAddresses),
+                pending = otherPending,
+                onPendingChange = { otherPending = it },
+                onChange = { otherAddresses = it.joinToString(", ") },
+                modifier = Modifier.padding(bottom = 12.dp),
             )
           }
         }
@@ -895,9 +902,15 @@ private fun ForwardPage(
         ListItem(
             modifier = Modifier.clickable { editAddress = true },
             colors = transparentListItem(),
-            leadingContent = { LetterAvatar(email.emailTo, StepTint.GREEN) },
+            leadingContent = { LetterAvatar(email.recipients.firstOrNull().orEmpty(), StepTint.GREEN) },
             overlineContent = { Text("Send to") },
-            headlineContent = { Text(email.emailTo.ifBlank { "Not set up" }, maxLines = 1) },
+            headlineContent = {
+              Text(
+                  email.recipients.joinToString("\n").ifBlank { "Not set up" },
+                  maxLines = 4,
+                  overflow = TextOverflow.Ellipsis,
+              )
+            },
             trailingContent = { Chevron() },
         )
       }
@@ -914,14 +927,10 @@ private fun ForwardPage(
   }
 
   if (editAddress) {
-    TextInputDialog(
-        title = "Send to",
-        label = "Email address",
-        initial = email.emailTo,
-        keyboardType = KeyboardType.Email,
-        isValid = ::looksLikeEmail,
+    RecipientsDialog(
+        initial = email.recipients,
         onDismiss = { editAddress = false },
-        onSave = { value -> update { it.copy(emailTo = value.trim()) } },
+        onSave = { list -> update { it.copy(recipients = list) } },
     )
   }
   if (confirmRemove) {
@@ -1001,16 +1010,18 @@ private fun OptionsSections(
       !isPhonePermissionGranted ->
           ListItem(
               colors = transparentListItem(),
-              headlineContent = { Text("All SIMs") },
-              supportingContent = { Text("Allow SIM access to choose specific SIMs.") },
+              headlineContent = { Text("SIM cards") },
+              supportingContent = { Text("All SIMs. Allow SIM access to choose specific SIMs.") },
               trailingContent = { TextButton(onClick = onRequestPhonePermission) { Text("Allow") } },
           )
       availableSims.size < 2 ->
           ListItem(
               colors = transparentListItem(),
-              headlineContent = { Text("All SIMs") },
+              headlineContent = { Text("SIM cards") },
               supportingContent = {
-                Text(if (availableSims.isEmpty()) "No SIM detected" else availableSims[0].label)
+                Text(
+                    if (availableSims.isEmpty()) "No SIM detected"
+                    else "SIM ${availableSims[0].slotIndex + 1} · ${availableSims[0].label}")
               },
           )
       simsAsChecklist -> SimChecklist(email.inputs, availableSims) { inputs -> onUpdate { it.copy(inputs = inputs) } }
@@ -1442,8 +1453,12 @@ private fun ColumnScope.PgpRows(
                     else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             KeyHint(
-                "Public key of ${email.emailTo.ifBlank { "the recipient" }}, so only they can " +
-                    "read the SMS.")
+                if (email.recipients.size > 1)
+                    "A public key for each of the ${email.recipients.size} recipients, so only " +
+                        "they can read the SMS."
+                else
+                    "Public key of ${email.emailTo.ifBlank { "the recipient" }}, so only they can " +
+                        "read the SMS.")
           }
         },
         trailingContent = { Chevron() },

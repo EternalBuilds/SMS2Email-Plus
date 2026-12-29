@@ -16,6 +16,7 @@
 
 - **Brand-new UI:** set up a forward in three short steps, and see at a glance where your SMS go.
 - **PGP encryption:** optionally sign and encrypt every forwarded SMS with a PGP app on your phone, such as OpenKeychain.
+- **Several recipients:** send each SMS to one or more email addresses from the same forward.
 - **Filters:** choose per forward which SMS to send, by sender, message text and SIM, with Include and Exclude rules and a built-in tester.
 
 <p align="center">
