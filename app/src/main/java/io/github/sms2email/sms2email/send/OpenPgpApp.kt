@@ -64,14 +64,29 @@ sealed interface OpenPgpResult<out T> {
 
 fun formatKeyId(keyId: Long) = "0x%016X".format(keyId)
 
-/** Asks [provider] for the recipients' keys. Pass a launched screen's result as [previous]. */
+/**
+ * Asks [provider] for the recipients' keys. [recipients] are the forward's addresses: the PGP app
+ * looks up a key for each of them and ticks it, so the user only picks the ones it cannot find.
+ * Pass a launched screen's result as [previous].
+ */
 suspend fun selectRecipientKeys(
     context: Context,
     provider: String,
+    recipients: List<String> = emptyList(),
     previous: Intent? = null,
 ): OpenPgpResult<List<Long>> =
-    call(context, provider, (previous ?: Intent()).setAction(OpenPgpApi.ACTION_GET_KEY_IDS), null) {
-        result ->
+    call(
+        context,
+        provider,
+        (previous
+                ?: Intent().apply {
+                  if (recipients.isNotEmpty()) {
+                    putExtra(OpenPgpApi.EXTRA_USER_IDS, recipients.toTypedArray())
+                  }
+                })
+            .setAction(OpenPgpApi.ACTION_GET_KEY_IDS),
+        null,
+    ) { result ->
       result.getLongArrayExtra(OpenPgpApi.RESULT_KEY_IDS)?.toList()?.takeIf { it.isNotEmpty() }
           ?: throw OpenPgpException("No recipient key was selected.")
     }

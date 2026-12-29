@@ -1593,7 +1593,10 @@ private fun ColumnScope.PgpRows(
       runCatching {
             when (step) {
               OpenPgpStep.RECIPIENT ->
-                  handle(step, selectRecipientKeys(context, provider, previous)) { ids ->
+                  handle(
+                      step,
+                      selectRecipientKeys(context, provider, target.recipients, previous),
+                  ) { ids ->
                     onUpdate { it.copy(pgpKeyIds = ids) }
                   }
               OpenPgpStep.SIGNER ->
@@ -1708,6 +1711,18 @@ private fun ColumnScope.PgpRows(
                 else
                     "Public key of ${email.emailTo.ifBlank { "the recipient" }}, so only they can " +
                         "read the SMS.")
+            // Fewer keys than recipients: someone gets an email they cannot decrypt.
+            val keys = email.pgpKeyIds.size
+            val people = email.recipients.size
+            if (keys in 1 until people) {
+              Text(
+                  "$people recipients but ${if (keys == 1) "only 1 key" else "only $keys keys"}. " +
+                      "Tap to add a key for each recipient, or some can't read the SMS.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.error,
+                  modifier = Modifier.padding(top = 4.dp),
+              )
+            }
           }
         },
         trailingContent = { Chevron() },
