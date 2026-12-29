@@ -153,14 +153,22 @@ internal fun RowScope.DialogButtons(
 // Addresses
 // ---------------------------------------------------------------------------------------------
 
-/** One address as a tinted pill, so a list stands out from the card or dialog behind it. */
+/**
+ * One address as a tinted pill, so a list stands out from the card or dialog behind it. Without
+ * [onRemove] it is read-only and more compact, as on the home page.
+ */
 @Composable
-private fun AddressRow(address: String, onRemove: () -> Unit) {
+internal fun AddressRow(address: String, onRemove: (() -> Unit)? = null) {
   Row(
       modifier =
           Modifier.fillMaxWidth()
               .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(16.dp))
-              .padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 0.dp),
+              .padding(
+                  start = 10.dp,
+                  top = if (onRemove == null) 8.dp else 4.dp,
+                  bottom = if (onRemove == null) 8.dp else 4.dp,
+                  end = if (onRemove == null) 12.dp else 0.dp,
+              ),
       verticalAlignment = Alignment.CenterVertically,
   ) {
     Box(
@@ -182,13 +190,15 @@ private fun AddressRow(address: String, onRemove: () -> Unit) {
         color = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier.weight(1f),
     )
-    IconButton(onClick = onRemove) {
-      Icon(
-          Icons.Outlined.Close,
-          contentDescription = "Remove $address",
-          tint = MaterialTheme.colorScheme.onSecondaryContainer,
-          modifier = Modifier.size(20.dp),
-      )
+    if (onRemove != null) {
+      IconButton(onClick = onRemove) {
+        Icon(
+            Icons.Outlined.Close,
+            contentDescription = "Remove $address",
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(20.dp),
+        )
+      }
     }
   }
 }

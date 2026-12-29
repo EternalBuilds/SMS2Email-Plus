@@ -244,6 +244,13 @@ private fun HomePage(
   val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
   val forwards = config.emails
   val active = forwards.count { it.enabled && it.isConfigured() }
+  // Distinct addresses across the forwards that are on, for the status banner.
+  val activeAddresses =
+      forwards
+          .filter { it.enabled && it.isConfigured() }
+          .flatMap { it.recipients }
+          .distinctBy { it.lowercase() }
+          .size
   Scaffold(
       modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
       topBar = {
@@ -287,7 +294,8 @@ private fun HomePage(
         else ->
             Banner(
                 BannerTone.OK,
-                if (active == 1) "Forwarding to 1 address" else "Forwarding to $active addresses",
+                if (activeAddresses == 1) "Forwarding to 1 address"
+                else "Forwarding to $activeAddresses addresses",
                 null,
             )
       }
@@ -328,19 +336,35 @@ private fun HomePage(
 
       SectionHeader("Forwards")
       SectionCard {
-        forwards.forEach { email ->
+        forwards.forEachIndexed { index, email ->
           ListItem(
               modifier = Modifier.clickable { onOpenForward(email.id) },
               colors = transparentListItem(),
-              leadingContent = { LetterAvatar(email.recipients.firstOrNull().orEmpty(), StepTint.GREEN) },
-              headlineContent = {
-                Text(recipientsLabel(email.recipients).ifBlank { "Not set up" }, maxLines = 1)
+              overlineContent = {
+                Text(
+                    if (email.isConfigured()) "Forward ${index + 1}"
+                    else "Forward ${index + 1} · Incomplete",
+                    color =
+                        if (email.isConfigured()) Color.Unspecified else MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
               },
-              supportingContent =
-                  if (email.isConfigured()) null
-                  else {
-                    { Text("Incomplete", color = MaterialTheme.colorScheme.error) }
-                  },
+              headlineContent = {
+                // Each address in its own pill, so a forward to several people reads clearly.
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  if (email.recipients.isEmpty()) Text("No address yet")
+                  email.recipients.forEach { AddressRow(it) }
+                }
+              },
+              // Where it is sent from, kept quiet: the recipients are what the user looks for.
+              supportingContent = {
+                Text(
+                    "From " + email.senderAddress().ifBlank { "an account not set up" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+                )
+              },
               trailingContent = {
                 Switch(
                     checked = email.enabled,
