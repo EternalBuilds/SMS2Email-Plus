@@ -134,6 +134,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.org.json)
   implementation(libs.androidx.work.runtime)
+  implementation(libs.androidx.lifecycle.runtime.compose)
   androidTestImplementation(libs.androidx.junit)
   implementation(libs.android.mail)
   implementation(libs.android.activation)

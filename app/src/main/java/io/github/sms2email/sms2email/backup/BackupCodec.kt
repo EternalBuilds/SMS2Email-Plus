@@ -415,3 +415,19 @@ private fun unb64(text: String): ByteArray =
     } catch (_: IllegalArgumentException) {
       throw BackupException("This backup file is damaged.")
     }
+
+// --- Screen state ----------------------------------------------------------------------------
+// The same JSON, so forms can keep what was typed when Android recreates the screen (for
+// example on rotation). This is in-memory saved state, not a file.
+
+internal fun encodeForward(e: EmailPreference): String = e.toJson(withPassword = true).toString()
+
+internal fun decodeForward(text: String): EmailPreference = parseForward(JSONObject(text))
+
+internal fun encodeRule(r: FilterRule): String = r.toJson().toString()
+
+internal fun decodeRule(text: String): FilterRule = parseRule(JSONObject(text))
+
+internal fun encodeCondition(c: TextCondition): String = c.toJson().toString()
+
+internal fun decodeCondition(text: String): TextCondition = parseCondition(JSONObject(text))

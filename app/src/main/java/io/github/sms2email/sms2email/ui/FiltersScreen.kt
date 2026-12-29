@@ -63,6 +63,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -179,6 +180,19 @@ internal fun ResultBox(ok: Boolean, title: String, text: String?) {
 
 private data class Editing(val list: FilterList, val index: Int?, val rule: FilterRule)
 
+/** Keeps an open rule editor, and what is in it, when the screen is recreated. */
+private val EditingSaver =
+    Saver<Editing?, String>(
+        save = { e -> e?.let { "${it.list.name}|${it.index ?: -1}|" + RuleSaver.run { save(it.rule) } } ?: "" },
+        restore = { text ->
+          if (text.isEmpty()) null
+          else {
+            val (list, index, rule) = text.split('|', limit = 3)
+            Editing(FilterList.valueOf(list), index.toInt().takeIf { it >= 0 }, RuleSaver.restore(rule)!!)
+          }
+        },
+    )
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FiltersPage(
@@ -188,8 +202,8 @@ internal fun FiltersPage(
     onChange: (MessageFilters) -> Unit,
     onClose: () -> Unit,
 ) {
-  var editing by remember { mutableStateOf<Editing?>(null) }
-  var testing by remember { mutableStateOf(false) }
+  var editing by rememberSaveable(stateSaver = EditingSaver) { mutableStateOf<Editing?>(null) }
+  var testing by rememberSaveable { mutableStateOf(false) }
 
   fun rules(list: FilterList) = if (list == FilterList.INCLUDE) filters.include else filters.exclude
 
@@ -454,13 +468,13 @@ private fun RuleEditor(
     onSave: (FilterRule) -> Unit,
     onDelete: () -> Unit,
 ) {
-  var sender by remember { mutableStateOf(initial.sender) }
-  var body by remember { mutableStateOf(initial.body) }
-  var sims by remember { mutableStateOf(initial.simSlots) }
+  var sender by rememberSaveable(stateSaver = OptionalConditionSaver) { mutableStateOf(initial.sender) }
+  var body by rememberSaveable(stateSaver = OptionalConditionSaver) { mutableStateOf(initial.body) }
+  var sims by rememberSaveable(stateSaver = OptionalSlotsSaver) { mutableStateOf(initial.simSlots) }
   // Text typed but not yet added as a value is still saved, so nothing typed is lost.
-  var senderPending by remember { mutableStateOf("") }
-  var bodyPending by remember { mutableStateOf("") }
-  var confirmDelete by remember { mutableStateOf(false) }
+  var senderPending by rememberSaveable { mutableStateOf("") }
+  var bodyPending by rememberSaveable { mutableStateOf("") }
+  var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
   fun TextCondition?.withPending(pending: String) =
       this?.copy(values = values + pending)?.cleaned()

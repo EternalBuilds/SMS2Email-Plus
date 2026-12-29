@@ -3,7 +3,6 @@ package io.github.sms2email.sms2email.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -96,6 +95,7 @@ import kotlinx.coroutines.withContext
 @Composable
 private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
   Scaffold(
+      snackbarHost = { AppSnackbarHost() },
       topBar = {
         TopAppBar(
             title = { Text(title) },
@@ -170,9 +170,10 @@ private sealed interface ImportStep {
 
 @Composable
 internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean = false, onBack: () -> Unit) {
+  val showMessage = rememberShowMessage()
   val scope = rememberCoroutineScope()
   val backup = config.backup
-  var exporting by remember { mutableStateOf(false) }
+  var exporting by rememberSaveable { mutableStateOf(false) }
   var pendingExport by remember { mutableStateOf<String?>(null) }
   var importStep by remember { mutableStateOf<ImportStep?>(null) }
   var importError by remember { mutableStateOf<String?>(null) }
@@ -202,8 +203,7 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
                     }
                     .isSuccess
               }
-          Toast.makeText(context, if (ok) "Backup saved" else "Could not save the backup", Toast.LENGTH_LONG)
-              .show()
+          showMessage(if (ok) "Backup saved" else "Could not save the backup")
         }
       }
 
@@ -304,7 +304,7 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
           TextButton(
               onClick = {
                 runAutoBackupNow(context)
-                Toast.makeText(context, "Backing up…", Toast.LENGTH_SHORT).show()
+                showMessage("Backing up…")
               }) {
                 Text("Back up now")
               }
@@ -321,7 +321,7 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
     ) { settings ->
       settingUp = false
       changeBackup { settings.copy(enabled = true) }
-      Toast.makeText(context, "Automatic backup is on", Toast.LENGTH_SHORT).show()
+      showMessage("Automatic backup is on")
     }
   }
 
@@ -489,10 +489,10 @@ private fun ProtectionDialog(
     onDismiss: () -> Unit,
     onConfirm: (password: String, includeAppPasswords: Boolean) -> Unit,
 ) {
-  var protect by remember { mutableStateOf(initialPassword.isNotEmpty() || !initialInclude) }
-  var password by remember { mutableStateOf(initialPassword) }
-  var confirm by remember { mutableStateOf(initialPassword) }
-  var include by remember { mutableStateOf(initialInclude) }
+  var protect by rememberSaveable { mutableStateOf(initialPassword.isNotEmpty() || !initialInclude) }
+  var password by rememberSaveable { mutableStateOf(initialPassword) }
+  var confirm by rememberSaveable { mutableStateOf(initialPassword) }
+  var include by rememberSaveable { mutableStateOf(initialInclude) }
   val tooShort = protect && password.length < MIN_BACKUP_PASSWORD_LENGTH
   val mismatch = protect && password != confirm
   ModernDialog(
@@ -510,18 +510,24 @@ private fun ProtectionDialog(
   ) {
     ToggleLine("Protect with a password", protect) { protect = it }
     if (protect) {
-      PasswordField(password, { password = it }, "Password")
-      PasswordField(confirm, { confirm = it }, "Repeat password")
-      Text(
-          when {
-            tooShort -> "At least $MIN_BACKUP_PASSWORD_LENGTH characters."
-            mismatch -> "The passwords do not match."
-            else -> "Keep it somewhere safe: a forgotten password cannot be recovered."
-          },
-          style = MaterialTheme.typography.bodySmall,
-          color =
-              if (tooShort || mismatch) MaterialTheme.colorScheme.error
-              else MaterialTheme.colorScheme.onSurfaceVariant,
+      // Errors appear once something is typed, on the field itself.
+      val shortShown = tooShort && password.isNotEmpty()
+      val mismatchShown = mismatch && confirm.isNotEmpty()
+      PasswordField(
+          password,
+          { password = it },
+          "Password",
+          isError = shortShown,
+          supportingText =
+              if (shortShown) "At least $MIN_BACKUP_PASSWORD_LENGTH characters."
+              else "Keep it somewhere safe: a forgotten password can't be recovered.",
+      )
+      PasswordField(
+          confirm,
+          { confirm = it },
+          "Repeat password",
+          isError = mismatchShown,
+          supportingText = if (mismatchShown) "The passwords don't match." else null,
       )
     } else {
       ToggleLine("Include app passwords", include) { include = it }
@@ -549,8 +555,10 @@ private fun ToggleLine(label: String, checked: Boolean, onChange: (Boolean) -> U
 
 @Composable
 private fun UnlockDialog(error: String?, onDismiss: () -> Unit, onUnlock: (String) -> Unit) {
-  var password by remember { mutableStateOf("") }
+  var password by rememberSaveable { mutableStateOf("") }
   var busy by remember(error) { mutableStateOf(false) }
+  // The error belongs to the password that was tried; typing a new one clears it.
+  var shownError by remember(error) { mutableStateOf(error) }
   ModernDialog(
       icon = Icons.Outlined.Lock,
       title = "Password protected",
@@ -563,8 +571,16 @@ private fun UnlockDialog(error: String?, onDismiss: () -> Unit, onUnlock: (Strin
         }
       },
   ) {
-    PasswordField(password, { password = it }, "Password")
-    error?.let { ResultBox(false, "Cannot open the backup", it) }
+    PasswordField(
+        password,
+        {
+          password = it
+          shownError = null
+        },
+        "Password",
+        isError = shownError != null,
+        supportingText = shownError,
+    )
   }
 }
 
@@ -576,8 +592,8 @@ private fun ImportPreviewDialog(
     onDismiss: () -> Unit,
     onImport: (replace: Boolean) -> Unit,
 ) {
-  var replace by remember { mutableStateOf(currentCount == 0) }
-  var confirmReplace by remember { mutableStateOf(false) }
+  var replace by rememberSaveable { mutableStateOf(currentCount == 0) }
+  var confirmReplace by rememberSaveable { mutableStateOf(false) }
   // What this phone would lose: its forwards and, when the file has them, its backup settings.
   val replacesForwards = replace && currentCount > 0
   val replacesBackup = replace && hasBackupSettings && contents.autoBackup != null

@@ -3,7 +3,6 @@ package io.github.sms2email.sms2email.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,8 +65,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.SnackbarHostState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -150,9 +154,13 @@ fun SettingsScreen(
     companionDevices: List<String>? = null,
     onPairCompanion: () -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onRemoveCompanion: () -> Unit = {},
+    /** Messages from outside Compose, such as a denied permission, shown as Snackbars. */
+    messages: Flow<String> = emptyFlow(),
     modifier: Modifier = Modifier,
 ) {
-  val config by configFlow(context).collectAsState(initial = null)
+  // Created once and collected only while the screen is at least started, as Android recommends.
+  val settings = remember(context) { configFlow(context) }
+  val config by settings.collectAsStateWithLifecycle(initialValue = null)
   val availableSims =
       remember(isPhonePermissionGranted) {
         if (isPhonePermissionGranted) activeSimCards(context) else emptyList()
@@ -168,6 +176,14 @@ fun SettingsScreen(
   val loaded = config ?: return
   val senders = senderAccounts(loaded.emails)
 
+  val snackbar = remember { SnackbarHostState() }
+  LaunchedEffect(messages) {
+    messages.collect { message ->
+      snackbar.currentSnackbarData?.dismiss()
+      snackbar.showSnackbar(message)
+    }
+  }
+  CompositionLocalProvider(LocalSnackbarHostState provides snackbar) {
   Box(modifier = modifier) {
     when {
       route == ADD ->
@@ -240,6 +256,7 @@ fun SettingsScreen(
           )
     }
   }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -268,6 +285,14 @@ private fun HomePage(
   val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
   val forwards = config.emails
   val active = forwards.count { it.enabled && it.isConfigured() }
+  // Folder access can be taken away in Android's settings while the app is in the background,
+  // so it is state, read again each time the screen resumes.
+  val folderUri = config.backup.folderUri
+  var folderWritable by remember(folderUri) { mutableStateOf(canWriteFolder(context, folderUri)) }
+  LifecycleResumeEffect(folderUri) {
+    folderWritable = canWriteFolder(context, folderUri)
+    onPauseOrDispose {}
+  }
   // Distinct addresses across the forwards that are on, for the status banner.
   val activeAddresses =
       forwards
@@ -276,6 +301,7 @@ private fun HomePage(
           .distinctBy { it.lowercase() }
           .size
   Scaffold(
+      snackbarHost = { AppSnackbarHost() },
       modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
       topBar = {
         LargeTopAppBar(
@@ -336,7 +362,7 @@ private fun HomePage(
         )
       }
       // Things left to do, for example after an import: like the permission banners, until done.
-      if (config.backup.enabled && !canWriteFolder(context, config.backup.folderUri)) {
+      if (config.backup.enabled && !folderWritable) {
         Spacer(Modifier.height(10.dp))
         Banner(
             tone = BannerTone.WARN,
@@ -487,6 +513,7 @@ private fun AddForwardFlow(
     onRequestPhonePermission: () -> Unit,
     onClose: () -> Unit,
 ) {
+  val showMessage = rememberShowMessage()
   val scope = rememberCoroutineScope()
   var step by rememberSaveable { mutableStateOf(1) }
   var senderChoice by rememberSaveable { mutableStateOf(senders.firstOrNull()?.key ?: NEW_ACCOUNT) }
@@ -503,9 +530,9 @@ private fun AddForwardFlow(
   var otherAddresses by rememberSaveable { mutableStateOf("") }
   var otherPending by rememberSaveable { mutableStateOf("") }
   // Options, kept on a draft so the PGP key choosers can write to it.
-  var draft by remember { mutableStateOf(newEmailPreference()) }
+  var draft by rememberSaveable(stateSaver = ForwardSaver) { mutableStateOf(newEmailPreference()) }
   var testing by remember { mutableStateOf(false) }
-  var copyingStep by remember { mutableStateOf<Int?>(null) }
+  var copyingStep by rememberSaveable { mutableStateOf<Int?>(null) }
 
   fun back() {
     if (step > 1) step -= 1 else onClose()
@@ -565,14 +592,9 @@ private fun AddForwardFlow(
                                 context, SmsEvent.create("[TEST]", "This is a test SMS."), forward)
                           }
                       testing = false
-                      Toast.makeText(
-                              context,
-                              result.fold(
+                      showMessage(result.fold(
                                   { "Test sent to ${forward.emailTo}" },
-                                  { "Sending failed: ${it.message ?: it.javaClass.simpleName}" }),
-                              Toast.LENGTH_LONG,
-                          )
-                          .show()
+                                  { "Sending failed: ${it.message ?: it.javaClass.simpleName}" }))
                     }
                   },
                   enabled = !testing && draft.isConfigured(),
@@ -719,7 +741,7 @@ private fun AddForwardFlow(
                     filters = from.filters,
                 )
           }
-          Toast.makeText(context, "Copied from the forward", Toast.LENGTH_SHORT).show()
+          showMessage("Copied from the forward")
         },
     )
   }
@@ -812,7 +834,7 @@ private fun SendFromDialog(
     onNewAccount: () -> Unit,
     onEditAccount: () -> Unit,
 ) {
-  var selected by remember { mutableStateOf(currentKey) }
+  var selected by rememberSaveable { mutableStateOf(currentKey) }
   ModernDialog(
       icon = Icons.Outlined.AccountCircle,
       title = "Send from",
@@ -868,7 +890,7 @@ private fun CopyFromDialog(
     onDismiss: () -> Unit,
     onCopy: (EmailPreference) -> Unit,
 ) {
-  var selected by remember { mutableStateOf(forwards.firstOrNull()?.id) }
+  var selected by rememberSaveable { mutableStateOf(forwards.firstOrNull()?.id) }
   ModernDialog(
       icon = Icons.Outlined.ContentCopy,
       title = "Copy from a forward",
@@ -941,14 +963,23 @@ private fun NewAccountForm(
         modifier = Modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      // Shown once the address looks finished (has a dot after the @), not while typing it.
+      val addressError = typedDomain && !looksLikeEmail(address)
       OutlinedTextField(
           value = address,
           onValueChange = onAddress,
           label = { Text("Email address") },
+          isError = addressError,
           supportingText =
-              if (known) {
-                { Text("${provider.label} · server settings are filled in for you") }
-              } else null,
+              when {
+                addressError -> {
+                  { Text("Not a valid email address") }
+                }
+                known -> {
+                  { Text("${provider.label} · server settings will be filled in for you") }
+                }
+                else -> null
+              },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
           modifier = Modifier.fillMaxWidth(),
@@ -976,6 +1007,11 @@ private fun NewAccountForm(
             value = port,
             onValueChange = { onPort(it.filter(Char::isDigit).take(5)) },
             label = { Text("Port") },
+            isError = port.isNotEmpty() && (port.toIntOrNull() ?: 0) !in 1..65535,
+            supportingText =
+                if (port.isNotEmpty() && (port.toIntOrNull() ?: 0) !in 1..65535) {
+                  { Text("A number from 1 to 65535") }
+                } else null,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
@@ -1072,6 +1108,7 @@ private fun ForwardPage(
     onOpenSender: () -> Unit,
     onBack: () -> Unit,
 ) {
+  val showMessage = rememberShowMessage()
   val scope = rememberCoroutineScope()
   var editAddress by rememberSaveable { mutableStateOf(false) }
   var chooseSender by rememberSaveable { mutableStateOf(false) }
@@ -1082,6 +1119,7 @@ private fun ForwardPage(
     scope.launch { updateEmail(context, email.id, transform) }
   }
   Scaffold(
+      snackbarHost = { AppSnackbarHost() },
       topBar = {
         TopAppBar(
             title = { Text("Forward") },
@@ -1117,14 +1155,9 @@ private fun ForwardPage(
                         sendEmail(context, SmsEvent.create("[TEST]", "This is a test SMS."), email)
                       }
                   testing = false
-                  Toast.makeText(
-                          context,
-                          result.fold(
+                  showMessage(result.fold(
                               { "Test sent to ${email.emailTo}" },
-                              { "Sending failed: ${it.message ?: it.javaClass.simpleName}" }),
-                          Toast.LENGTH_LONG,
-                      )
-                      .show()
+                              { "Sending failed: ${it.message ?: it.javaClass.simpleName}" }))
                 }
               },
               enabled = email.isConfigured() && !testing,
@@ -1443,6 +1476,7 @@ private fun SenderPage(
     }
   }
   Scaffold(
+      snackbarHost = { AppSnackbarHost() },
       topBar = {
         TopAppBar(
             title = { Text(account.address, maxLines = 1) },
@@ -1853,6 +1887,7 @@ private fun JourneyScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
   Scaffold(
+      snackbarHost = { AppSnackbarHost() },
       topBar = {
         TopAppBar(
             title = { Text(title) },

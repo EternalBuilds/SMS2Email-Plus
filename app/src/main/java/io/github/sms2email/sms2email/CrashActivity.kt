@@ -3,6 +3,7 @@ package io.github.sms2email.sms2email
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -84,7 +85,10 @@ fun CrashScreen(
           val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
           val clip = ClipData.newPlainText("crash_info", "$crashMessage\n\n$stackTrace")
           clipboard.setPrimaryClip(clip)
-          Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+          // Android 13 and later confirm a copy themselves; a second message would duplicate it.
+          if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+          }
         },
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
     ) {

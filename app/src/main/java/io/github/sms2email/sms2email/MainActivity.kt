@@ -4,14 +4,14 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableSharedFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import io.github.sms2email.sms2email.ui.SettingsScreen
@@ -23,6 +23,9 @@ class MainActivity : ComponentActivity() {
   private val phonePermissionGranted = MutableStateFlow(false)
   private val notificationPermissionGranted = MutableStateFlow(false)
   private val companionDevices = MutableStateFlow<List<String>?>(null)
+  // One-off messages for the screen, shown there as Snackbars.
+  private val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
   private val companionChooserLauncher =
       registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         refreshCompanion()
@@ -30,20 +33,19 @@ class MainActivity : ComponentActivity() {
 
   private val smsPermissionLauncher =
       registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) Toast.makeText(this, "SMS permission denied", Toast.LENGTH_SHORT).show()
+        if (!granted) messages.tryEmit("SMS permission denied")
         smsPermissionGranted.value = granted
       }
 
   private val phonePermissionLauncher =
       registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) Toast.makeText(this, "Phone permission denied", Toast.LENGTH_SHORT).show()
+        if (!granted) messages.tryEmit("Phone permission denied")
         phonePermissionGranted.value = granted
       }
 
   private val notificationPermissionLauncher =
       registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted)
-            Toast.makeText(this, "Notification permission denied", Toast.LENGTH_SHORT).show()
+        if (!granted) messages.tryEmit("Notification permission denied")
         notificationPermissionGranted.value = granted
       }
 
@@ -56,10 +58,10 @@ class MainActivity : ComponentActivity() {
 
     setContent {
       SMS2EmailTheme {
-        val smsGranted by smsPermissionGranted.collectAsState()
-        val phoneGranted by phonePermissionGranted.collectAsState()
-        val notificationsGranted by notificationPermissionGranted.collectAsState()
-        val companions by companionDevices.collectAsState()
+        val smsGranted by smsPermissionGranted.collectAsStateWithLifecycle()
+        val phoneGranted by phonePermissionGranted.collectAsStateWithLifecycle()
+        val notificationsGranted by notificationPermissionGranted.collectAsStateWithLifecycle()
+        val companions by companionDevices.collectAsStateWithLifecycle()
         SettingsScreen(
             context = this@MainActivity,
             isSmsPermissionGranted = smsGranted,
@@ -82,6 +84,7 @@ class MainActivity : ComponentActivity() {
               removeCompanionPairing(this@MainActivity)
               refreshCompanion()
             },
+            messages = messages,
             modifier = Modifier.fillMaxSize(),
         )
       }
@@ -103,7 +106,7 @@ class MainActivity : ComponentActivity() {
           this,
           launch = { companionChooserLauncher.launch(IntentSenderRequest.Builder(it).build()) },
           onAssociated = ::refreshCompanion,
-          onFailure = { Toast.makeText(this, it, Toast.LENGTH_LONG).show() },
+          onFailure = { messages.tryEmit(it) },
       )
 
   private fun hasPermission(permission: String): Boolean =

@@ -187,6 +187,17 @@ class BackupTest {
   }
 
   @Test
+  fun screenStateRoundTripsThroughItsSavedForm() {
+    assertEquals(forward, io.github.sms2email.sms2email.backup.decodeForward(io.github.sms2email.sms2email.backup.encodeForward(forward)))
+    val rule = forward.filters.exclude.single()
+    assertEquals(rule, io.github.sms2email.sms2email.backup.decodeRule(io.github.sms2email.sms2email.backup.encodeRule(rule)))
+    val condition = forward.filters.include.single().sender!!
+    assertEquals(
+        condition,
+        io.github.sms2email.sms2email.backup.decodeCondition(io.github.sms2email.sms2email.backup.encodeCondition(condition)))
+  }
+
+  @Test
   fun timesAreShownIn12HourFormat() {
     assertEquals("12:00 AM", io.github.sms2email.sms2email.backup.formatTime12(0, 0))
     assertEquals("2:05 AM", io.github.sms2email.sms2email.backup.formatTime12(2, 5))

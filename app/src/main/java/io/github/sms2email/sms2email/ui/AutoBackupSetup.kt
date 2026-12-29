@@ -56,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -86,26 +87,26 @@ internal fun AutoBackupSetup(
     onEnable: (BackupSettings) -> Unit,
 ) {
   val context = LocalContext.current
-  var frequency by remember { mutableStateOf(initial.frequency) }
-  var dayOfWeek by remember { mutableStateOf(initial.dayOfWeek) }
-  var dayOfMonth by remember { mutableStateOf(initial.dayOfMonth) }
-  var hour by remember { mutableStateOf(initial.hour) }
-  var minute by remember { mutableStateOf(initial.minute) }
-  var folder by remember { mutableStateOf(initial.folderUri) }
+  var frequency by rememberSaveable { mutableStateOf(initial.frequency) }
+  var dayOfWeek by rememberSaveable { mutableStateOf(initial.dayOfWeek) }
+  var dayOfMonth by rememberSaveable { mutableStateOf(initial.dayOfMonth) }
+  var hour by rememberSaveable { mutableStateOf(initial.hour) }
+  var minute by rememberSaveable { mutableStateOf(initial.minute) }
+  var folder by rememberSaveable { mutableStateOf(initial.folderUri) }
   // Changing existing backups shows what they use now; a first setup suggests a password.
-  var protect by remember {
+  var protect by rememberSaveable {
     mutableStateOf(if (editing) initial.password.isNotEmpty() else initial.password.isNotEmpty() || !initial.includeAppPasswords)
   }
-  var password by remember { mutableStateOf(initial.password) }
-  var confirm by remember { mutableStateOf(initial.password) }
-  var include by remember { mutableStateOf(initial.includeAppPasswords) }
-  var keepText by remember { mutableStateOf(initial.keepCount.toString()) }
+  var password by rememberSaveable { mutableStateOf(initial.password) }
+  var confirm by rememberSaveable { mutableStateOf(initial.password) }
+  var include by rememberSaveable { mutableStateOf(initial.includeAppPasswords) }
+  var keepText by rememberSaveable { mutableStateOf(initial.keepCount.toString()) }
   // Folder access is state: read once, then updated by the picker's result, the event that
   // changes it. Android grants it outside the app, so it is not derived from the folder text.
   var folderWritable by remember { mutableStateOf(canWriteFolder(context, initial.folderUri)) }
   // Errors are shown only after the first try, so an empty form does not start out red.
   // ...except when the page is opened to fix a folder the app lost access to.
-  var tried by remember { mutableStateOf(initial.folderUri.isNotBlank() && !folderWritable) }
+  var tried by rememberSaveable { mutableStateOf(initial.folderUri.isNotBlank() && !folderWritable) }
   var confirming by remember { mutableStateOf<Pair<String, String>?>(null) }
 
   val pickFolder =
