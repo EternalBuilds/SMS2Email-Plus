@@ -107,6 +107,7 @@ internal fun AutoBackupSetup(
   }
   var confirming by remember { mutableStateOf<Pair<String, String>?>(null) }
 
+  var folderChecks by remember { mutableStateOf(0) }
   val pickFolder =
       rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -115,11 +116,14 @@ internal fun AutoBackupSetup(
               uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
         folder = uri.toString()
+        // The same folder chosen again keeps the same text, so recheck its access explicitly.
+        folderChecks += 1
       }
 
   val keep = keepText.toIntOrNull()
   val folderError =
       when {
+        folderChecks < 0 -> null // Reads folderChecks, so a new pick recomputes this.
         folder.isBlank() -> "Choose a folder for the backups."
         !canWriteFolder(context, folder) -> "Allow access to this folder again: tap to choose it."
         else -> null
@@ -173,6 +177,8 @@ internal fun AutoBackupSetup(
               verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Button(
+                // Password protection on but no valid password: nothing to enable yet.
+                enabled = passwordError == null,
                 onClick = {
                   tried = true
                   if (firstError != null) return@Button

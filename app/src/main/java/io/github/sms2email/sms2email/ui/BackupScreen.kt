@@ -372,12 +372,19 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
           }
         }
     is ImportStep.Preview ->
-        ImportPreviewDialog(step.contents, config.emails.size, onDismiss = { importStep = null }) { replace ->
+        ImportPreviewDialog(
+            step.contents,
+            config.emails.size,
+            hasBackupSettings = backup.enabled || backup.folderUri.isNotBlank(),
+            onDismiss = { importStep = null },
+        ) { replace ->
           importStep = null
           scope.launch {
             val forwards = prepareImport(step.contents, config.emails, keepIds = replace)
             if (replace) replaceEmails(context, forwards) else addEmails(context, forwards)
-            val imported = step.contents.autoBackup
+            val hadBackupSettings = backup.enabled || backup.folderUri.isNotBlank()
+            // "Add" keeps this phone's automatic backup; it only takes the file's when none is set up.
+            val imported = step.contents.autoBackup?.takeIf { replace || !hadBackupSettings }
             if (imported != null) {
               updateBackup(context) { current ->
                 imported.copy(lastRunAt = current.lastRunAt, lastOk = current.lastOk, lastMessage = current.lastMessage)
@@ -565,10 +572,20 @@ private fun UnlockDialog(error: String?, onDismiss: () -> Unit, onUnlock: (Strin
 private fun ImportPreviewDialog(
     contents: BackupContents,
     currentCount: Int,
+    hasBackupSettings: Boolean,
     onDismiss: () -> Unit,
     onImport: (replace: Boolean) -> Unit,
 ) {
   var replace by remember { mutableStateOf(currentCount == 0) }
+  var confirmReplace by remember { mutableStateOf(false) }
+  // What this phone would lose: its forwards and, when the file has them, its backup settings.
+  val replacesForwards = replace && currentCount > 0
+  val replacesBackup = replace && hasBackupSettings && contents.autoBackup != null
+  val losses =
+      listOfNotNull(
+          if (replacesForwards) "your $currentCount current ${if (currentCount == 1) "forward" else "forwards"}" else null,
+          if (replacesBackup) "your automatic backup settings" else null,
+      )
   val made =
       runCatching { STATUS_TIME.format(Instant.parse(contents.createdAt).atZone(ZoneId.systemDefault())) }.getOrNull()
   val n = contents.forwards.size
@@ -583,7 +600,11 @@ private fun ImportPreviewDialog(
               )
               .joinToString(" "),
       onDismiss = onDismiss,
-      actions = { DialogButtons("Cancel", onDismiss, "Import") { onImport(replace) } },
+      actions = {
+        DialogButtons("Cancel", onDismiss, if (losses.isEmpty()) "Import" else "Replace") {
+          if (losses.isEmpty()) onImport(replace) else confirmReplace = true
+        }
+      },
   ) {
     if (!contents.includesAppPasswords) {
       Banner(
@@ -598,6 +619,24 @@ private fun ImportPreviewDialog(
         replace = true
       }
     }
+    if (losses.isNotEmpty()) {
+      Banner(
+          BannerTone.WARN,
+          "Current settings will be replaced",
+          "Importing removes " + losses.joinToString(" and ") + ". This cannot be undone.",
+      )
+    }
+  }
+  if (confirmReplace) {
+    ConfirmDialog(
+        title = "Replace current settings?",
+        text =
+            "Importing this backup removes " + losses.joinToString(" and ") +
+                ". Export them first if you may need them again.",
+        confirmLabel = "Replace",
+        onConfirm = { onImport(replace) },
+        onDismiss = { confirmReplace = false },
+    )
   }
 }
 
