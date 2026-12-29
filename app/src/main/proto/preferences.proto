@@ -55,6 +55,41 @@ message EmailPreference {
   // SMTP password, AES-256-GCM encrypted with a key held in the Android Keystore
   // (see SecretCipher.kt).
   bytes smtp_password_encrypted = 16;
+  // Message filters (see send/Filters.kt). With include rules, an SMS must match at least one
+  // of them; an SMS matching any exclude rule is skipped, and exclude wins.
+  repeated FilterRule include_rules = 17;
+  repeated FilterRule exclude_rules = 18;
+}
+
+enum FilterMatchType {
+  FILTER_MATCH_CONTAINS = 0;
+  FILTER_MATCH_CONTAINS_WORD = 1;
+  FILTER_MATCH_IS_EXACTLY = 2;
+  FILTER_MATCH_STARTS_WITH = 3;
+  FILTER_MATCH_REGEX = 4;
+}
+
+message TextCondition {
+  FilterMatchType match_type = 1;
+  repeated string values = 2;
+  // false: any value matches; true: every value must match.
+  bool match_all = 3;
+}
+
+message SimCondition {
+  // Matches an SMS that arrived on any of these SIM slots.
+  repeated int32 slot_indexes = 1;
+}
+
+message FilterRule {
+  string id = 1;
+  // Inverted so that a rule is on by default.
+  bool disabled = 2;
+  // Each condition is optional, and every condition that is set must match (AND). An unset
+  // condition matches everything: any sender, any message, any SIM.
+  TextCondition sender = 3;
+  TextCondition body = 4;
+  SimCondition sim = 5;
 }
 
 message MatrixPreference {

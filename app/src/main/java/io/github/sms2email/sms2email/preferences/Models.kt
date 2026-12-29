@@ -31,6 +31,7 @@ data class EmailPreference(
     val pgpSignKeyId: Long = 0L,
     /** Package name of the OpenPGP app that holds the keys and does the encryption. */
     val pgpProvider: String = "",
+    val filters: MessageFilters = MessageFilters(),
 ) {
   fun isConfigured() =
       smtpHost.isNotBlank() &&
@@ -47,6 +48,43 @@ data class EmailPreference(
         else -> pgpProvider.isNotBlank() && pgpKeyIds.isNotEmpty() && pgpSignKeyId != 0L
       }
 }
+
+enum class MatchType {
+  CONTAINS,
+  CONTAINS_WORD,
+  IS_EXACTLY,
+  STARTS_WITH,
+  REGEX,
+}
+
+/** A check on the sender or the message text. Values are combined with any-of or all-of. */
+data class TextCondition(
+    val matchType: MatchType = MatchType.CONTAINS,
+    val values: List<String> = emptyList(),
+    val matchAll: Boolean = false,
+)
+
+/**
+ * One rule: up to three conditions, all of which must match. A missing condition matches everything:
+ * no [sender] means any sender, no [body] any message, no [simSlots] any SIM.
+ */
+data class FilterRule(
+    val id: String = newId(),
+    val enabled: Boolean = true,
+    val sender: TextCondition? = null,
+    val body: TextCondition? = null,
+    /** SIM slot indexes; the condition matches an SMS that arrived on any of them. */
+    val simSlots: List<Int>? = null,
+)
+
+/**
+ * Include rules: when any is active, an SMS must match at least one. Exclude rules: an SMS matching
+ * any is skipped, whatever the include rules say.
+ */
+data class MessageFilters(
+    val include: List<FilterRule> = emptyList(),
+    val exclude: List<FilterRule> = emptyList(),
+)
 
 data class AppConfig(
     val emails: List<EmailPreference> = emptyList(),

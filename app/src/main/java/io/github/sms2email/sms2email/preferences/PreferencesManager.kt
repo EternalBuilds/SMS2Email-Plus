@@ -8,7 +8,11 @@ import androidx.datastore.dataStore
 import com.google.protobuf.ByteString
 import com.google.protobuf.InvalidProtocolBufferException
 import io.github.sms2email.sms2email.EmailPreference as EmailProto
+import io.github.sms2email.sms2email.FilterMatchType
+import io.github.sms2email.sms2email.FilterRule as RuleProto
 import io.github.sms2email.sms2email.InputPreference as InputProto
+import io.github.sms2email.sms2email.SimCondition as SimConditionProto
+import io.github.sms2email.sms2email.TextCondition as TextConditionProto
 import io.github.sms2email.sms2email.PgpMode
 import io.github.sms2email.sms2email.Preferences
 import io.github.sms2email.sms2email.SmtpEncryptionMode
@@ -180,6 +184,11 @@ internal fun EmailProto.toModel() =
             pgpProvider.ifBlank {
               if (pgpMode == PgpMode.PGP_MODE_OFF) "" else LEGACY_OPENPGP_PROVIDER
             },
+        filters =
+            MessageFilters(
+                include = includeRulesList.map { it.toModel() },
+                exclude = excludeRulesList.map { it.toModel() },
+            ),
     )
 
 internal fun EmailPreference.toProto() =
@@ -198,6 +207,55 @@ internal fun EmailPreference.toProto() =
         .addAllPgpKeyIds(pgpKeyIds)
         .setPgpSignKeyId(pgpSignKeyId)
         .setPgpProvider(pgpProvider)
+        .addAllIncludeRules(filters.include.map { it.toProto() })
+        .addAllExcludeRules(filters.exclude.map { it.toProto() })
+        .build()
+
+private fun RuleProto.toModel() =
+    FilterRule(
+        id = id.ifBlank { java.util.UUID.randomUUID().toString() },
+        enabled = !disabled,
+        sender = if (hasSender()) sender.toModel() else null,
+        body = if (hasBody()) body.toModel() else null,
+        simSlots = if (hasSim()) sim.slotIndexesList.toList() else null,
+    )
+
+private fun FilterRule.toProto(): RuleProto {
+  val builder =
+      RuleProto.newBuilder().setId(id).setDisabled(!enabled)
+  sender?.let { builder.setSender(it.toProto()) }
+  body?.let { builder.setBody(it.toProto()) }
+  simSlots?.let { builder.setSim(SimConditionProto.newBuilder().addAllSlotIndexes(it)) }
+  return builder.build()
+}
+
+private fun TextConditionProto.toModel() =
+    TextCondition(
+        matchType =
+            when (matchType) {
+              FilterMatchType.FILTER_MATCH_CONTAINS_WORD -> MatchType.CONTAINS_WORD
+              FilterMatchType.FILTER_MATCH_IS_EXACTLY -> MatchType.IS_EXACTLY
+              FilterMatchType.FILTER_MATCH_STARTS_WITH -> MatchType.STARTS_WITH
+              FilterMatchType.FILTER_MATCH_REGEX -> MatchType.REGEX
+              // CONTAINS, and a type written by a newer app version.
+              else -> MatchType.CONTAINS
+            },
+        values = valuesList.toList(),
+        matchAll = matchAll,
+    )
+
+private fun TextCondition.toProto() =
+    TextConditionProto.newBuilder()
+        .setMatchType(
+            when (matchType) {
+              MatchType.CONTAINS -> FilterMatchType.FILTER_MATCH_CONTAINS
+              MatchType.CONTAINS_WORD -> FilterMatchType.FILTER_MATCH_CONTAINS_WORD
+              MatchType.IS_EXACTLY -> FilterMatchType.FILTER_MATCH_IS_EXACTLY
+              MatchType.STARTS_WITH -> FilterMatchType.FILTER_MATCH_STARTS_WITH
+              MatchType.REGEX -> FilterMatchType.FILTER_MATCH_REGEX
+            })
+        .addAllValues(values)
+        .setMatchAll(matchAll)
         .build()
 
 private fun SmtpEncryptionMode.validEncryption() =

@@ -16,10 +16,14 @@ suspend fun sendSms(
   val appContext = context.applicationContext
   val config = getConfig(appContext)
   // Only outputs that are on, fully set up and accept this SIM count.
-  val emails =
+  val candidates =
       config.emails.filter {
         it.enabled && it.isConfigured() && (bypassInputFilter || acceptsInput(it.inputs, event))
       }
+  val emails =
+      candidates.filter { bypassInputFilter || evaluateFilters(it.filters, event).forward }
+  // Skipped on purpose by the user's filters: no notification.
+  if (emails.isEmpty() && candidates.isNotEmpty()) return 0
   val results =
       coroutineScope {
         emails

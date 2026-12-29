@@ -320,7 +320,7 @@ private fun HomePage(
           RowDivider()
           StepRow(2, StepTint.GREEN, "Send to", "Where they arrive. Can be the same")
           RowDivider()
-          StepRow(3, StepTint.GREY, "Options", "PGP encryption, choose which SIMs", optional = true)
+          StepRow(3, StepTint.GREY, "Options", "PGP encryption, which SIMs and messages", optional = true)
         }
       }
 
@@ -953,6 +953,7 @@ private fun OptionsSections(
 ) {
   var showPgpInfo by rememberSaveable { mutableStateOf(false) }
   var showSims by rememberSaveable { mutableStateOf(false) }
+  var showFilters by rememberSaveable { mutableStateOf(false) }
   val pgpOn = email.pgpMode == PgpMode.PGP_MODE_SIGN_AND_ENCRYPT
 
   SectionHeader("Privacy")
@@ -1022,6 +1023,18 @@ private fun OptionsSections(
               trailingContent = { Chevron() },
           )
     }
+    RowDivider()
+    FiltersRow(email.filters) { showFilters = true }
+  }
+
+  if (showFilters) {
+    FiltersPage(
+        filters = email.filters,
+        availableSims = availableSims,
+        forwardInputs = email.inputs,
+        onChange = { filters -> onUpdate { it.copy(filters = filters) } },
+        onClose = { showFilters = false },
+    )
   }
 
   if (showPgpInfo) {
@@ -1604,7 +1617,7 @@ private fun PageHeading(title: String, text: String) {
 }
 
 @Composable
-private fun SectionHeader(text: String) {
+internal fun SectionHeader(text: String) {
   Text(
       text = text,
       style = MaterialTheme.typography.labelLarge,
@@ -1615,7 +1628,7 @@ private fun SectionHeader(text: String) {
 }
 
 @Composable
-private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
   Card(
       modifier = Modifier.fillMaxWidth(),
       shape = RoundedCornerShape(24.dp),
@@ -1626,12 +1639,12 @@ private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun RowDivider() {
+internal fun RowDivider() {
   HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 }
 
 @Composable
-private fun Chevron() {
+internal fun Chevron() {
   Icon(
       Icons.AutoMirrored.Outlined.KeyboardArrowRight,
       contentDescription = null,
@@ -1639,7 +1652,7 @@ private fun Chevron() {
   )
 }
 
-@Composable private fun transparentListItem() = ListItemDefaults.colors(containerColor = Color.Transparent)
+@Composable internal fun transparentListItem() = ListItemDefaults.colors(containerColor = Color.Transparent)
 
 private enum class StepTint {
   BLUE,
@@ -1696,7 +1709,7 @@ private fun StepRow(number: Int, tint: StepTint, title: String, text: String, op
   )
 }
 
-private enum class BannerTone {
+internal enum class BannerTone {
   OK,
   WARN,
   ERROR,
@@ -1704,7 +1717,7 @@ private enum class BannerTone {
 }
 
 @Composable
-private fun Banner(
+internal fun Banner(
     tone: BannerTone,
     title: String,
     text: String?,
@@ -1758,9 +1771,9 @@ private fun Banner(
 }
 
 @Composable
-private fun pageBackground(): Color = MaterialTheme.colorScheme.surfaceContainerLow
+internal fun pageBackground(): Color = MaterialTheme.colorScheme.surfaceContainerLow
 
-@Composable private fun cardBackground(): Color = MaterialTheme.colorScheme.surfaceContainerLowest
+@Composable internal fun cardBackground(): Color = MaterialTheme.colorScheme.surfaceContainerLowest
 
 @Composable
 private fun PasswordField(value: String, onValueChange: (String) -> Unit, label: String) {
@@ -1865,7 +1878,7 @@ private fun <T> ChoiceDialog(
 }
 
 @Composable
-private fun ConfirmDialog(
+internal fun ConfirmDialog(
     title: String,
     text: String,
     confirmLabel: String,
