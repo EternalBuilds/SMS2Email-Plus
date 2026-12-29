@@ -276,7 +276,7 @@ internal fun RecipientsDialog(
   ModernDialog(
       icon = Icons.Outlined.Email,
       title = "Send to",
-      subtitle = "Everyone here gets the same email.",
+      subtitle = "Everyone here will get the same email.",
       onDismiss = onDismiss,
       actions = {
         DialogButtons(

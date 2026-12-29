@@ -373,7 +373,7 @@ private fun HomePage(
         SectionCard {
           StepRow(1, StepTint.BLUE, "Send from", "An email account that sends your SMS")
           RowDivider()
-          StepRow(2, StepTint.GREEN, "Send to", "Where they arrive. Can be the same")
+          StepRow(2, StepTint.GREEN, "Send to", "Where they will arrive. Can be the same")
           RowDivider()
           StepRow(3, StepTint.GREY, "Options", "PGP encryption, which SIMs and messages", optional = true)
         }
@@ -652,7 +652,7 @@ private fun AddForwardFlow(
         }
       }
       2 -> {
-        PageHeading("Send to", "Where your SMS should arrive.")
+        PageHeading("Send to", "Where your SMS will arrive.")
         if (forwards.isNotEmpty()) CopyFromButton { copyingStep = 2 }
         SectionHeader("Address")
         SectionCard {
@@ -872,7 +872,7 @@ private fun CopyFromDialog(
   ModernDialog(
       icon = Icons.Outlined.ContentCopy,
       title = "Copy from a forward",
-      subtitle = "Copies its $what into this new forward. You can still change them.",
+      subtitle = "Its $what will be copied into this new forward. You can still change them.",
       onDismiss = onDismiss,
       actions = {
         DialogButtons(
@@ -1343,9 +1343,9 @@ private fun OptionsSections(
         title = { Text("PGP encryption") },
         text = {
           Text(
-              "Each email is signed by this phone and encrypted so only the recipient can read " +
-                  "it, in mail apps such as Thunderbird. The subject is just \"SMS\"; if " +
-                  "encryption fails, nothing is sent.\n\n" +
+              "Each email will be signed by this phone and encrypted so only the recipient can " +
+                  "read it, in mail apps such as Thunderbird. The subject will just be \"SMS\"; " +
+                  "if encryption fails, nothing will be sent.\n\n" +
                   "It needs a PGP app on this phone that holds the keys, for example:\n" +
                   "•  OpenKeychain\n•  PGPony\n•  any other app supporting the OpenPGP API\n\n" +
                   "Tip: a signing key without a passphrase, made just for this phone, keeps " +
@@ -2083,13 +2083,21 @@ internal fun pageBackground(): Color = MaterialTheme.colorScheme.surfaceContaine
 @Composable internal fun cardBackground(): Color = MaterialTheme.colorScheme.surfaceContainerLowest
 
 @Composable
-internal fun PasswordField(value: String, onValueChange: (String) -> Unit, label: String) {
+internal fun PasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    isError: Boolean = false,
+    supportingText: String? = null,
+) {
   var visible by rememberSaveable { mutableStateOf(false) }
   OutlinedTextField(
       value = value,
       onValueChange = onValueChange,
       label = { Text(label) },
       singleLine = true,
+      isError = isError,
+      supportingText = supportingText?.let { { Text(it) } },
       visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
       trailingIcon = {

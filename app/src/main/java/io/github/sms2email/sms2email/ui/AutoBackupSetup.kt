@@ -100,14 +100,14 @@ internal fun AutoBackupSetup(
   var confirm by remember { mutableStateOf(initial.password) }
   var include by remember { mutableStateOf(initial.includeAppPasswords) }
   var keepText by remember { mutableStateOf(initial.keepCount.toString()) }
+  // Folder access is state: read once, then updated by the picker's result, the event that
+  // changes it. Android grants it outside the app, so it is not derived from the folder text.
+  var folderWritable by remember { mutableStateOf(canWriteFolder(context, initial.folderUri)) }
   // Errors are shown only after the first try, so an empty form does not start out red.
   // ...except when the page is opened to fix a folder the app lost access to.
-  var tried by remember {
-    mutableStateOf(initial.folderUri.isNotBlank() && !canWriteFolder(context, initial.folderUri))
-  }
+  var tried by remember { mutableStateOf(initial.folderUri.isNotBlank() && !folderWritable) }
   var confirming by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-  var folderChecks by remember { mutableStateOf(0) }
   val pickFolder =
       rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -116,16 +116,14 @@ internal fun AutoBackupSetup(
               uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
         folder = uri.toString()
-        // The same folder chosen again keeps the same text, so recheck its access explicitly.
-        folderChecks += 1
+        folderWritable = canWriteFolder(context, folder)
       }
 
   val keep = keepText.toIntOrNull()
   val folderError =
       when {
-        folderChecks < 0 -> null // Reads folderChecks, so a new pick recomputes this.
         folder.isBlank() -> "Choose a folder for the backups."
-        !canWriteFolder(context, folder) -> "Allow access to this folder again: tap to choose it."
+        !folderWritable -> "Allow access to this folder again."
         else -> null
       }
   val passwordError =
@@ -186,12 +184,12 @@ internal fun AutoBackupSetup(
                     !protect && include ->
                         confirming =
                             "App passwords will be readable" to
-                                "Anyone who opens these backup files can sign in to your email accounts."
+                                "Anyone who opens these backup files will be able to sign in to your email accounts."
                     !protect ->
                         confirming =
                             "App passwords won't be backed up" to
-                                "After a restore you enter each account's app password again. Add a " +
-                                    "password to include them safely."
+                                "After a restore, you'll have to enter each account's app password " +
+                                    "again. Add a password to include them safely."
                     else -> onEnable(result())
                   }
                 },
@@ -213,8 +211,8 @@ internal fun AutoBackupSetup(
                   .padding(bottom = 16.dp),
       ) {
         Text(
-            "Backups are saved to a folder on this phone. Android runs them around the chosen " +
-                "time, sometimes a little later to save battery.",
+            "Backups will be saved to a folder on this phone. Android will run them around the " +
+                "chosen time, sometimes a little later to save battery.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
@@ -274,7 +272,7 @@ internal fun AutoBackupSetup(
               headlineContent = { Text(if (folder.isBlank()) "Choose a folder" else folderLabel(folder)) },
               supportingContent = {
                 Text(
-                    if (tried && folderError != null) folderError else "Where the backup files are saved",
+                    if (tried && folderError != null) folderError else "Where the backup files will be saved",
                     color =
                         if (tried && folderError != null) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -291,7 +289,7 @@ internal fun AutoBackupSetup(
               colors = transparentListItem(),
               headlineContent = { Text("Protect with a password") },
               supportingContent = {
-                Text(if (protect) "Encrypted, app passwords included" else "Plain JSON that anyone can read")
+                Text(if (protect) "Encrypted, with app passwords included" else "Plain JSON that anyone will be able to read")
               },
               trailingContent = { Switch(checked = protect, onCheckedChange = { protect = it }) },
           )
@@ -300,15 +298,24 @@ internal fun AutoBackupSetup(
               verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             if (protect) {
-              PasswordField(password, { password = it }, "Password")
-              PasswordField(confirm, { confirm = it }, "Repeat password")
-              Text(
-                  if (tried && passwordError != null) passwordError
-                  else "Keep it somewhere safe: a forgotten password cannot be recovered.",
-                  style = MaterialTheme.typography.bodySmall,
-                  color =
-                      if (tried && passwordError != null) MaterialTheme.colorScheme.error
-                      else MaterialTheme.colorScheme.onSurfaceVariant,
+              // Errors use the text fields' own isError and supportingText, as Material recommends.
+              val tooShort = password.isNotEmpty() && password.length < MIN_BACKUP_PASSWORD_LENGTH
+              val mismatch = confirm.isNotEmpty() && confirm != password
+              PasswordField(
+                  password,
+                  { password = it },
+                  "Password",
+                  isError = tooShort,
+                  supportingText =
+                      if (tooShort) "At least $MIN_BACKUP_PASSWORD_LENGTH characters."
+                      else "You'll need it to import the backups. A forgotten password can't be recovered.",
+              )
+              PasswordField(
+                  confirm,
+                  { confirm = it },
+                  "Repeat password",
+                  isError = mismatch,
+                  supportingText = if (mismatch) "The passwords don't match." else null,
               )
             } else {
               Row(verticalAlignment = Alignment.CenterVertically) {
@@ -317,10 +324,10 @@ internal fun AutoBackupSetup(
               }
               Banner(
                   BannerTone.WARN,
-                  if (include) "App passwords will be readable" else "App passwords are left out",
+                  if (include) "App passwords will be readable" else "App passwords will be left out",
                   if (include)
-                      "Anyone who opens these files can sign in to your email accounts. Only at your own risk."
-                  else "After a restore you enter each account's app password again.",
+                      "Anyone who opens these files will be able to sign in to your email accounts. Only at your own risk."
+                  else "After a restore, you'll have to enter each account's app password again.",
               )
             }
           }
@@ -339,7 +346,7 @@ internal fun AutoBackupSetup(
                   value = keepText,
                   onValueChange = { text -> keepText = text.filter { it.isDigit() }.take(3) },
                   singleLine = true,
-                  isError = tried && keepError != null,
+                  isError = keepError != null,
                   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                   textStyle = MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center),
                   modifier = Modifier.width(96.dp),
@@ -353,12 +360,9 @@ internal fun AutoBackupSetup(
               Text(if (keep == 1) "backup" else "backups")
             }
             Text(
-                if (tried && keepError != null) keepError
-                else "Older automatic backups in the folder are deleted. Other files are never touched.",
+                keepError ?: "Older automatic backups in the folder will be deleted. Other files won't be touched.",
                 style = MaterialTheme.typography.bodySmall,
-                color =
-                    if (tried && keepError != null) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (keepError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 10.dp),
             )
           }

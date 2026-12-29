@@ -499,8 +499,8 @@ private fun ProtectionDialog(
       icon = Icons.Outlined.Lock,
       title = title,
       subtitle =
-          if (protect) "The file is encrypted, app passwords included. You need this password to import it."
-          else "The file is plain JSON that anyone can read.",
+          if (protect) "The file will be encrypted, with app passwords included. You'll need this password to import it."
+          else "The file will be plain JSON that anyone will be able to read.",
       onDismiss = onDismiss,
       actions = {
         DialogButtons("Cancel", onDismiss, confirmLabel, confirmEnabled = !tooShort && !mismatch) {
@@ -527,11 +527,11 @@ private fun ProtectionDialog(
       ToggleLine("Include app passwords", include) { include = it }
       Banner(
           BannerTone.WARN,
-          if (include) "App passwords will be readable" else "App passwords are left out",
+          if (include) "App passwords will be readable" else "App passwords will be left out",
           if (include)
-              "Anyone who opens this file can sign in to your email accounts. Only do this at your " +
+              "Anyone who opens this file will be able to sign in to your email accounts. Only do this at your " +
                   "own risk, and keep the file somewhere safe."
-          else "After an import you enter each account's app password again. Including them is risky.",
+          else "After an import, you'll have to enter each account's app password again. Including them is risky.",
       )
     }
   }
@@ -610,12 +610,12 @@ private fun ImportPreviewDialog(
       Banner(
           BannerTone.NEUTRAL,
           "No app passwords in this file",
-          "Accounts already on this phone keep theirs. Others show as Incomplete until you enter one.",
+          "Accounts already on this phone will keep theirs. Others will show as Incomplete until you enter one.",
       )
     }
     if (currentCount > 0) {
       ChoiceLine("Add to my forwards", "Keep the $currentCount you have now", !replace) { replace = false }
-      ChoiceLine("Replace my forwards", "Your $currentCount current forwards are removed", replace, warn = true) {
+      ChoiceLine("Replace my forwards", "Your $currentCount current forwards will be removed", replace, warn = true) {
         replace = true
       }
     }
@@ -623,7 +623,7 @@ private fun ImportPreviewDialog(
       Banner(
           BannerTone.WARN,
           "Current settings will be replaced",
-          "Importing removes " + losses.joinToString(" and ") + ". This cannot be undone.",
+          "Importing will remove " + losses.joinToString(" and ") + ". This cannot be undone.",
       )
     }
   }
@@ -631,7 +631,7 @@ private fun ImportPreviewDialog(
     ConfirmDialog(
         title = "Replace current settings?",
         text =
-            "Importing this backup removes " + losses.joinToString(" and ") +
+            "Importing this backup will remove " + losses.joinToString(" and ") +
                 ". Export them first if you may need them again.",
         confirmLabel = "Replace",
         onConfirm = { onImport(replace) },

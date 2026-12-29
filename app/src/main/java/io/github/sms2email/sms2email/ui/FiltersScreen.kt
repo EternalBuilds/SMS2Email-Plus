@@ -366,7 +366,7 @@ private fun TestMessageDialog(
   ModernDialog(
       icon = Icons.Outlined.Sms,
       title = "Test a message",
-      subtitle = "Check whether an SMS would be forwarded. Nothing is sent.",
+      subtitle = "Check whether an SMS would be forwarded. Nothing will be sent.",
       onDismiss = onDismiss,
       actions = {
         DialogButtons(
@@ -610,7 +610,7 @@ private fun RuleEditor(
   if (confirmDelete) {
     ConfirmDialog(
         title = "Delete this rule?",
-        text = "It is removed from this forward's filters.",
+        text = "It will be removed from this forward's filters.",
         confirmLabel = "Delete",
         onConfirm = onDelete,
         onDismiss = { confirmDelete = false },
