@@ -351,7 +351,7 @@ private fun HomePage(
               },
               headlineContent = {
                 // Each address in its own pill, so a forward to several people reads clearly.
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                   if (email.recipients.isEmpty()) Text("No address yet")
                   email.recipients.forEach { AddressRow(it) }
                 }
@@ -362,7 +362,7 @@ private fun HomePage(
                     "From " + email.senderAddress().ifBlank { "an account not set up" },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+                    modifier = Modifier.padding(top = 10.dp),
                 )
               },
               trailingContent = {

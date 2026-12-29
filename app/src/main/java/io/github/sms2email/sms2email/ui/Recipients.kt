@@ -1,6 +1,7 @@
 package io.github.sms2email.sms2email.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -154,40 +156,26 @@ internal fun RowScope.DialogButtons(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * One address as a tinted pill, so a list stands out from the card or dialog behind it. Without
- * [onRemove] it is read-only and more compact, as on the home page.
+ * One address on a line of its own: a small mail icon, the address (wrapping when long) and, in an
+ * editor, a remove button.
  */
 @Composable
-internal fun AddressRow(address: String, onRemove: (() -> Unit)? = null) {
+internal fun AddressRow(address: String, onRemove: (() -> Unit)? = null, modifier: Modifier = Modifier) {
   Row(
-      modifier =
-          Modifier.fillMaxWidth()
-              .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(16.dp))
-              .padding(
-                  start = 10.dp,
-                  top = if (onRemove == null) 8.dp else 4.dp,
-                  bottom = if (onRemove == null) 8.dp else 4.dp,
-                  end = if (onRemove == null) 12.dp else 0.dp,
-              ),
+      modifier = modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
   ) {
-    Box(
-        modifier = Modifier.size(28.dp).background(MaterialTheme.colorScheme.surface, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-      Text(
-          address.firstOrNull()?.uppercase() ?: "?",
-          style = MaterialTheme.typography.labelLarge,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.primary,
-      )
-    }
+    Icon(
+        Icons.Outlined.Email,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(18.dp),
+    )
     Spacer(Modifier.size(10.dp))
-    // Wraps instead of cutting, so the whole address is always readable.
     Text(
         address,
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.weight(1f),
     )
     if (onRemove != null) {
@@ -195,7 +183,7 @@ internal fun AddressRow(address: String, onRemove: (() -> Unit)? = null) {
         Icon(
             Icons.Outlined.Close,
             contentDescription = "Remove $address",
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
       }
@@ -222,7 +210,28 @@ internal fun RecipientsEditor(
     onPendingChange("")
   }
   Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    addresses.forEach { address -> AddressRow(address) { onChange(addresses - address) } }
+    if (addresses.isNotEmpty()) {
+      // One outlined list with dividers, so the addresses read as a set without coloured boxes.
+      Column(
+          modifier =
+              Modifier.fillMaxWidth()
+                  .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+      ) {
+        addresses.forEachIndexed { index, address ->
+          if (index > 0) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 44.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+          }
+          AddressRow(
+              address,
+              onRemove = { onChange(addresses - address) },
+              modifier = Modifier.padding(start = 16.dp, top = 2.dp, bottom = 2.dp),
+          )
+        }
+      }
+    }
     OutlinedTextField(
         value = pending,
         onValueChange = onPendingChange,
