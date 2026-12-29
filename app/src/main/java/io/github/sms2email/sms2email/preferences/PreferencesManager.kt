@@ -7,6 +7,8 @@ import androidx.datastore.core.Serializer
 import androidx.datastore.dataStore
 import com.google.protobuf.ByteString
 import com.google.protobuf.InvalidProtocolBufferException
+import io.github.sms2email.sms2email.BackupFrequency as BackupFrequencyProto
+import io.github.sms2email.sms2email.BackupSettings as BackupProto
 import io.github.sms2email.sms2email.EmailPreference as EmailProto
 import io.github.sms2email.sms2email.FilterMatchType
 import io.github.sms2email.sms2email.FilterRule as RuleProto
@@ -66,6 +68,7 @@ fun configFlow(context: Context): Flow<AppConfig> =
     context.preferencesDataStore.data.map { prefs ->
       AppConfig(
           emails = prefs.emailsList.map { it.toModel() },
+          backup = if (prefs.hasBackup()) prefs.backup.toModel() else BackupSettings(),
       )
     }
 
@@ -109,6 +112,20 @@ suspend fun updateEmails(
             if (matches(email)) update(email).toProto() else old
           }
       prefs.toBuilder().clearEmails().addAllEmails(emails).build()
+    }
+
+/** Replaces every forward, as an import with "Replace" does. */
+suspend fun replaceEmails(context: Context, emails: List<EmailPreference>) =
+    update(context) { it.toBuilder().clearEmails().addAllEmails(emails.map { e -> e.toProto() }).build() }
+
+/** Adds [emails] after the existing forwards, as an import with "Add" does. */
+suspend fun addEmails(context: Context, emails: List<EmailPreference>) =
+    update(context) { it.toBuilder().addAllEmails(emails.map { e -> e.toProto() }).build() }
+
+suspend fun updateBackup(context: Context, transform: (BackupSettings) -> BackupSettings) =
+    update(context) { prefs ->
+      val current = if (prefs.hasBackup()) prefs.backup.toModel() else BackupSettings()
+      prefs.toBuilder().setBackup(transform(current).toProto()).build()
     }
 
 suspend fun addEmail(context: Context, email: EmailPreference) =
@@ -214,6 +231,56 @@ internal fun EmailPreference.toProto() =
 /** Splits a stored or typed list of addresses on commas, semicolons and whitespace. */
 fun parseRecipients(text: String): List<String> =
     text.split(',', ';', ' ', '\n', '\t').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+
+private const val BACKUP_SECRET_ID = "backup-password"
+
+private fun BackupProto.toModel() =
+    BackupSettings(
+        enabled = enabled,
+        frequency =
+            when (frequency) {
+              BackupFrequencyProto.BACKUP_WEEKLY -> BackupFrequency.WEEKLY
+              BackupFrequencyProto.BACKUP_MONTHLY -> BackupFrequency.MONTHLY
+              else -> BackupFrequency.DAILY
+            },
+        dayOfWeek = dayOfWeek.takeIf { it in 1..7 } ?: 7,
+        dayOfMonth = dayOfMonth.takeIf { it in 1..28 } ?: 1,
+        hour = hour.coerceIn(0, 23),
+        minute = minute.coerceIn(0, 59),
+        folderUri = folderUri,
+        password =
+            if (passwordEncrypted.isEmpty) ""
+            else runCatching { decryptPassword(passwordEncrypted.toByteArray(), BACKUP_SECRET_ID) }.getOrDefault(""),
+        includeAppPasswords = includeAppPasswords,
+        keepCount = keepCount.takeIf { it > 0 } ?: DEFAULT_BACKUP_KEEP,
+        lastRunAt = lastRunAt,
+        lastOk = lastOk,
+        lastMessage = lastMessage,
+    )
+
+private fun BackupSettings.toProto(): BackupProto =
+    BackupProto.newBuilder()
+        .setEnabled(enabled)
+        .setFrequency(
+            when (frequency) {
+              BackupFrequency.DAILY -> BackupFrequencyProto.BACKUP_DAILY
+              BackupFrequency.WEEKLY -> BackupFrequencyProto.BACKUP_WEEKLY
+              BackupFrequency.MONTHLY -> BackupFrequencyProto.BACKUP_MONTHLY
+            })
+        .setDayOfWeek(dayOfWeek)
+        .setDayOfMonth(dayOfMonth)
+        .setHour(hour)
+        .setMinute(minute)
+        .setFolderUri(folderUri)
+        .setPasswordEncrypted(
+            if (password.isEmpty()) ByteString.EMPTY
+            else ByteString.copyFrom(encryptPassword(password, BACKUP_SECRET_ID)))
+        .setIncludeAppPasswords(includeAppPasswords)
+        .setKeepCount(keepCount)
+        .setLastRunAt(lastRunAt)
+        .setLastOk(lastOk)
+        .setLastMessage(lastMessage)
+        .build()
 
 private fun RuleProto.toModel() =
     FilterRule(

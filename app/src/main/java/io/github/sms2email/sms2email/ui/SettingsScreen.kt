@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -132,6 +133,8 @@ private const val HOME = "home"
 private const val ADD = "add"
 private const val FORWARD = "forward:"
 private const val SENDER = "sender:"
+private const val SETTINGS = "settings"
+private const val BACKUP = "backup"
 
 @Composable
 fun SettingsScreen(
@@ -156,7 +159,7 @@ fun SettingsScreen(
     syncInputs(context, availableSims)
   }
   var route by rememberSaveable { mutableStateOf(HOME) }
-  BackHandler(enabled = route != HOME && route != ADD) { route = HOME }
+  BackHandler(enabled = route != HOME && route != ADD) { route = if (route == BACKUP) SETTINGS else HOME }
 
   val loaded = config ?: return
   val senders = senderAccounts(loaded.emails)
@@ -190,6 +193,8 @@ fun SettingsScreen(
           )
         }
       }
+      route == SETTINGS -> SettingsPage(onOpenBackup = { route = BACKUP }, onBack = { route = HOME })
+      route == BACKUP -> BackupPage(context = context, config = loaded, onBack = { route = SETTINGS })
       route.startsWith(SENDER) -> {
         val account = senders.firstOrNull { it.key == route.removePrefix(SENDER) }
         if (account == null) {
@@ -220,6 +225,7 @@ fun SettingsScreen(
               },
               onOpenForward = { route = FORWARD + it },
               onOpenSender = { route = SENDER + it },
+              onOpenSettings = { route = SETTINGS },
           )
     }
   }
@@ -244,6 +250,7 @@ private fun HomePage(
     onAddForward: () -> Unit,
     onOpenForward: (String) -> Unit,
     onOpenSender: (String) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
   val scope = rememberCoroutineScope()
   val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -262,6 +269,9 @@ private fun HomePage(
         LargeTopAppBar(
             title = { Text("SMS2Email+") },
             actions = {
+              IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+              }
               IconButton(
                   onClick = { context.startActivity(Intent(context, AboutActivity::class.java)) }) {
                     Icon(Icons.Outlined.Info, contentDescription = "About and licences")
@@ -2043,7 +2053,7 @@ internal fun pageBackground(): Color = MaterialTheme.colorScheme.surfaceContaine
 @Composable internal fun cardBackground(): Color = MaterialTheme.colorScheme.surfaceContainerLowest
 
 @Composable
-private fun PasswordField(value: String, onValueChange: (String) -> Unit, label: String) {
+internal fun PasswordField(value: String, onValueChange: (String) -> Unit, label: String) {
   var visible by rememberSaveable { mutableStateOf(false) }
   OutlinedTextField(
       value = value,

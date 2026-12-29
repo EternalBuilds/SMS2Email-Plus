@@ -132,6 +132,8 @@ dependencies {
   implementation(libs.androidx.datastore.proto)
   implementation(libs.protobuf.javalite)
   testImplementation(libs.junit)
+  testImplementation(libs.org.json)
+  implementation(libs.androidx.work.runtime)
   androidTestImplementation(libs.androidx.junit)
   implementation(libs.android.mail)
   implementation(libs.android.activation)

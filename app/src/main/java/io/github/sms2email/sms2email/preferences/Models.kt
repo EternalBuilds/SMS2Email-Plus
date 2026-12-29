@@ -95,6 +95,34 @@ data class MessageFilters(
 
 data class AppConfig(
     val emails: List<EmailPreference> = emptyList(),
+    val backup: BackupSettings = BackupSettings(),
+)
+
+enum class BackupFrequency {
+  DAILY,
+  WEEKLY,
+  MONTHLY,
+}
+
+const val DEFAULT_BACKUP_KEEP = 2
+
+data class BackupSettings(
+    val enabled: Boolean = false,
+    val frequency: BackupFrequency = BackupFrequency.DAILY,
+    /** 1 = Monday ... 7 = Sunday. */
+    val dayOfWeek: Int = 7,
+    /** 1 to 28. */
+    val dayOfMonth: Int = 1,
+    val hour: Int = 2,
+    val minute: Int = 0,
+    val folderUri: String = "",
+    /** Empty: backups are saved without a password. */
+    val password: String = "",
+    val includeAppPasswords: Boolean = false,
+    val keepCount: Int = DEFAULT_BACKUP_KEEP,
+    val lastRunAt: Long = 0L,
+    val lastOk: Boolean = true,
+    val lastMessage: String = "",
 )
 
 data class AvailableSim(

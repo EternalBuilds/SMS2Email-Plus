@@ -2,9 +2,19 @@ package io.github.sms2email.sms2email
 
 import android.app.Application
 import android.content.Intent
+import androidx.work.Configuration
+import io.github.sms2email.sms2email.backup.scheduleAutoBackup
 import kotlin.system.exitProcess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
-class CustomApplication : Application() {
+// WorkManager's automatic start-up is removed in the manifest (inherited from upstream), so the
+// Application provides its configuration and WorkManager starts the first time it is used.
+class CustomApplication : Application(), Configuration.Provider {
+  override val workManagerConfiguration: Configuration
+    get() = Configuration.Builder().build()
+
   override fun onCreate() {
     super.onCreate()
     val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
@@ -22,5 +32,7 @@ class CustomApplication : Application() {
       }
       exitProcess(1)
     }
+    // Re-arms the automatic backup if its scheduled run was lost, for example after an update.
+    CoroutineScope(Dispatchers.IO).launch { runCatching { scheduleAutoBackup(this@CustomApplication, keepPending = true) } }
   }
 }

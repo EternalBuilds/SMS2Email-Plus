@@ -1,0 +1,362 @@
+package io.github.sms2email.sms2email.backup
+
+import io.github.sms2email.sms2email.PgpMode
+import io.github.sms2email.sms2email.SmtpEncryptionMode
+import io.github.sms2email.sms2email.preferences.EmailPreference
+import io.github.sms2email.sms2email.preferences.FilterRule
+import io.github.sms2email.sms2email.preferences.MatchType
+import io.github.sms2email.sms2email.preferences.MessageFilters
+import io.github.sms2email.sms2email.preferences.SimInput
+import io.github.sms2email.sms2email.preferences.TextCondition
+import io.github.sms2email.sms2email.preferences.looksLikeEmail
+import io.github.sms2email.sms2email.preferences.senderKey
+import java.security.SecureRandom
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Base64
+import java.util.UUID
+import javax.crypto.AEADBadTagException
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+// ---------------------------------------------------------------------------------------------
+// Backup files. Always a JSON document with the same name pattern. Without a password the
+// settings are inside it in plain JSON (app passwords only when the user opts in); with a
+// password the settings are AES-256-GCM encrypted with a key derived by PBKDF2-SHA256.
+// ---------------------------------------------------------------------------------------------
+
+const val BACKUP_FORMAT = "sms2email-plus-backup"
+const val BACKUP_VERSION = 1
+const val MIN_BACKUP_PASSWORD_LENGTH = 8
+private const val KDF = "PBKDF2WithHmacSHA256"
+private const val CIPHER = "AES-256-GCM"
+// OWASP's 2023 recommendation for PBKDF2-HMAC-SHA256.
+internal const val PBKDF2_ITERATIONS = 600_000
+private const val SALT_BYTES = 16
+private const val IV_BYTES = 12
+
+private val FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")
+
+/** For example SMS2Email-Plus-backup-2026-12-29-0200.json. */
+fun backupFileName(time: LocalDateTime): String = "SMS2Email-Plus-backup-${time.format(FILE_TIME)}.json"
+
+/** Backup files this app wrote, including copies a folder app renamed, such as "… (1).json". */
+private val BACKUP_NAME = Regex("""^SMS2Email-Plus-backup-\d{4}-\d{2}-\d{2}-\d{4}( \(\d+\))?\.json$""")
+
+fun isBackupFileName(name: String) = BACKUP_NAME.matches(name)
+
+/** The backups to delete so that only the newest [keep] remain. Other files are never listed. */
+fun backupsToDelete(names: List<String>, keep: Int): List<String> =
+    names
+        .filter(::isBackupFileName)
+        // Newest first: by the time in the name, then by the copy number a folder app added.
+        .sortedWith(
+            compareByDescending<String> { it.substring(22, 37) }
+                .thenByDescending { Regex("""\((\d+)\)""").find(it)?.groupValues?.get(1)?.toInt() ?: 0 })
+        .drop(keep.coerceAtLeast(1))
+
+class BackupException(message: String) : Exception(message)
+
+/** What an import found in a file. */
+data class BackupContents(
+    val forwards: List<EmailPreference>,
+    val includesAppPasswords: Boolean,
+    val createdAt: String,
+) {
+  val accountCount: Int
+    get() = forwards.map { it.senderKey() }.distinct().size
+}
+
+/** A read backup file: settings in plain JSON, or encrypted and waiting for the password. */
+sealed interface BackupFile {
+  data class Plain(val contents: BackupContents) : BackupFile
+
+  class Encrypted internal constructor(internal val document: JSONObject) : BackupFile
+}
+
+/** The JSON text of a backup of [forwards]. [password] encrypts it; empty means no password. */
+fun writeBackup(
+    forwards: List<EmailPreference>,
+    password: String,
+    includeAppPasswordsWhenPlain: Boolean,
+    appVersion: String,
+    now: Instant = Instant.now(),
+    random: SecureRandom = SecureRandom(),
+): String {
+  val encrypted = password.isNotEmpty()
+  val withPasswords = encrypted || includeAppPasswordsWhenPlain
+  val settings = settingsJson(forwards, withPasswords)
+  val document =
+      JSONObject()
+          .put("format", BACKUP_FORMAT)
+          .put("version", BACKUP_VERSION)
+          .put("createdAt", now.toString())
+          .put("app", appVersion)
+          .put("encrypted", encrypted)
+  if (!encrypted) {
+    document.put("settings", settings)
+  } else {
+    val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
+    val iv = ByteArray(IV_BYTES).also(random::nextBytes)
+    document
+        .put("cipher", CIPHER)
+        .put("kdf", KDF)
+        .put("iterations", PBKDF2_ITERATIONS)
+        .put("salt", b64(salt))
+        .put("iv", b64(iv))
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.ENCRYPT_MODE, deriveKey(password, salt, PBKDF2_ITERATIONS), GCMParameterSpec(128, iv))
+    cipher.updateAAD(aad(document))
+    document.put("data", b64(cipher.doFinal(settings.toString().toByteArray(Charsets.UTF_8))))
+  }
+  return document.toString(2)
+}
+
+/** Reads a backup file's text. Throws [BackupException] with a message for the user. */
+fun readBackup(text: String): BackupFile {
+  val document =
+      try {
+        JSONObject(text)
+      } catch (_: JSONException) {
+        throw BackupException("This file is not an SMS2Email+ backup.")
+      }
+  if (document.optString("format") != BACKUP_FORMAT) throw BackupException("This file is not an SMS2Email+ backup.")
+  val version = document.optInt("version", 0)
+  if (version > BACKUP_VERSION) throw BackupException("This backup was made by a newer version of SMS2Email+. Update the app first.")
+  if (version < 1) throw BackupException("This backup file is damaged.")
+  return if (document.optBoolean("encrypted")) {
+    BackupFile.Encrypted(document)
+  } else {
+    BackupFile.Plain(parseSettings(document.optJSONObject("settings"), document.optString("createdAt")))
+  }
+}
+
+/** Decrypts an encrypted backup. A wrong password and a changed file give the same message. */
+fun decryptBackup(file: BackupFile.Encrypted, password: String): BackupContents {
+  val d = file.document
+  if (d.optString("cipher") != CIPHER || d.optString("kdf") != KDF) throw BackupException("This backup file is damaged.")
+  val iterations = d.optInt("iterations", 0)
+  // Bounds, so a crafted file can neither weaken the key nor hang the phone.
+  if (iterations !in 100_000..10_000_000) throw BackupException("This backup file is damaged.")
+  val plain =
+      try {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            deriveKey(password, unb64(d.getString("salt")), iterations),
+            GCMParameterSpec(128, unb64(d.getString("iv"))))
+        cipher.updateAAD(aad(d))
+        cipher.doFinal(unb64(d.getString("data")))
+      } catch (_: AEADBadTagException) {
+        throw BackupException("Wrong password, or the file was changed.")
+      } catch (e: Exception) {
+        if (e is BackupException) throw e
+        throw BackupException("This backup file is damaged.")
+      }
+  val settings =
+      try {
+        JSONObject(String(plain, Charsets.UTF_8))
+      } catch (_: JSONException) {
+        throw BackupException("This backup file is damaged.")
+      }
+  return parseSettings(settings, d.optString("createdAt"))
+}
+
+/**
+ * Prepares imported forwards. With [keepIds] (Replace) their ids stay; otherwise (Add) they get
+ * new ones. An account the file has no app password for takes it from a matching account on this
+ * phone, so it keeps working.
+ */
+fun prepareImport(contents: BackupContents, existing: List<EmailPreference>, keepIds: Boolean): List<EmailPreference> {
+  val knownPasswords =
+      existing.filter { it.smtpPassword.isNotEmpty() }.associate { it.senderKey() to it.smtpPassword }
+  return contents.forwards.map { forward ->
+    forward.copy(
+        id = if (keepIds) forward.id else UUID.randomUUID().toString(),
+        smtpPassword = forward.smtpPassword.ifEmpty { knownPasswords[forward.senderKey()].orEmpty() },
+    )
+  }
+}
+
+// --- JSON -------------------------------------------------------------------------------------
+
+private fun settingsJson(forwards: List<EmailPreference>, withPasswords: Boolean): JSONObject =
+    JSONObject()
+        .put("includesAppPasswords", withPasswords)
+        .put("forwards", JSONArray(forwards.map { it.toJson(withPasswords) }))
+
+private fun EmailPreference.toJson(withPassword: Boolean): JSONObject =
+    JSONObject()
+        .put("id", id)
+        .put("enabled", enabled)
+        .put("recipients", JSONArray(recipients))
+        .put(
+            "account",
+            JSONObject()
+                .put("fromEmail", fromEmail)
+                .put("smtpHost", smtpHost)
+                .put("smtpPort", smtpPort)
+                .put("smtpUser", smtpUser)
+                .put("security", encryptionMode.name)
+                .apply { if (withPassword) put("appPassword", smtpPassword) })
+        .put(
+            "sims",
+            JSONArray(
+                inputs.map {
+                  JSONObject()
+                      .put("slotIndex", it.slotIndex)
+                      .put("subscriptionId", it.subscriptionId ?: -1)
+                      .put("label", it.label)
+                      .put("enabled", it.enabled)
+                }))
+        .put(
+            "pgp",
+            JSONObject()
+                .put("mode", pgpMode.name)
+                .put("app", pgpProvider)
+                .put("recipientKeyIds", JSONArray(pgpKeyIds.map(::hexKey)))
+                .put("signingKeyId", if (pgpSignKeyId == 0L) "" else hexKey(pgpSignKeyId)))
+        .put(
+            "filters",
+            JSONObject()
+                .put("include", JSONArray(filters.include.map { it.toJson() }))
+                .put("exclude", JSONArray(filters.exclude.map { it.toJson() })))
+
+private fun FilterRule.toJson(): JSONObject =
+    JSONObject()
+        .put("id", id)
+        .put("enabled", enabled)
+        .apply {
+          sender?.let { put("sender", it.toJson()) }
+          body?.let { put("message", it.toJson()) }
+          simSlots?.let { put("sims", JSONArray(it)) }
+        }
+
+private fun TextCondition.toJson(): JSONObject =
+    JSONObject().put("match", matchType.name).put("values", JSONArray(values)).put("all", matchAll)
+
+private fun parseSettings(settings: JSONObject?, createdAt: String): BackupContents {
+  if (settings == null) throw BackupException("This backup file is damaged.")
+  val array = settings.optJSONArray("forwards") ?: throw BackupException("This backup file is damaged.")
+  val forwards =
+      try {
+        (0 until array.length()).map { parseForward(array.getJSONObject(it)) }
+      } catch (_: JSONException) {
+        throw BackupException("This backup file is damaged.")
+      }
+  return BackupContents(forwards, settings.optBoolean("includesAppPasswords"), createdAt)
+}
+
+private fun parseForward(j: JSONObject): EmailPreference {
+  val account = j.getJSONObject("account")
+  val pgp = j.optJSONObject("pgp") ?: JSONObject()
+  val filters = j.optJSONObject("filters") ?: JSONObject()
+  return EmailPreference(
+      id = j.optString("id").ifBlank { UUID.randomUUID().toString() },
+      enabled = j.optBoolean("enabled", true),
+      recipients = strings(j.optJSONArray("recipients")).filter(::looksLikeEmail),
+      fromEmail = account.optString("fromEmail"),
+      smtpHost = account.optString("smtpHost").ifBlank { "smtp.gmail.com" },
+      smtpPort = account.optInt("smtpPort", 465).takeIf { it in 1..65535 } ?: 465,
+      smtpUser = account.optString("smtpUser"),
+      smtpPassword = account.optString("appPassword"),
+      encryptionMode =
+          enumOr(account.optString("security"), SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_SMTPS)
+              .takeUnless { it == SmtpEncryptionMode.UNRECOGNIZED }
+              ?: SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_SMTPS,
+      inputs =
+          objects(j.optJSONArray("sims")).map {
+            SimInput(
+                id = "slot-${it.optInt("slotIndex")}",
+                slotIndex = it.optInt("slotIndex"),
+                subscriptionId = it.optInt("subscriptionId", -1).takeIf { id -> id >= 0 },
+                label = it.optString("label"),
+                enabled = it.optBoolean("enabled", true),
+            )
+          },
+      // An unknown mode must not silently turn encryption off.
+      pgpMode =
+          enumOr(pgp.optString("mode"), PgpMode.PGP_MODE_OFF).let {
+            if (it == PgpMode.UNRECOGNIZED) PgpMode.PGP_MODE_SIGN_AND_ENCRYPT else it
+          },
+      pgpProvider = pgp.optString("app"),
+      pgpKeyIds = strings(pgp.optJSONArray("recipientKeyIds")).mapNotNull(::parseKey),
+      pgpSignKeyId = parseKey(pgp.optString("signingKeyId")) ?: 0L,
+      filters =
+          MessageFilters(
+              include = objects(filters.optJSONArray("include")).map(::parseRule),
+              exclude = objects(filters.optJSONArray("exclude")).map(::parseRule),
+          ),
+  )
+}
+
+private fun parseRule(j: JSONObject) =
+    FilterRule(
+        id = j.optString("id").ifBlank { UUID.randomUUID().toString() },
+        enabled = j.optBoolean("enabled", true),
+        sender = j.optJSONObject("sender")?.let(::parseCondition),
+        body = j.optJSONObject("message")?.let(::parseCondition),
+        simSlots = j.optJSONArray("sims")?.let { a -> (0 until a.length()).map { a.getInt(it) } },
+    )
+
+private fun parseCondition(j: JSONObject) =
+    TextCondition(
+        matchType = MatchType.entries.firstOrNull { it.name == j.optString("match") } ?: MatchType.CONTAINS,
+        values = strings(j.optJSONArray("values")),
+        matchAll = j.optBoolean("all"),
+    )
+
+private inline fun <reified T : Enum<T>> enumOr(name: String, fallback: T): T =
+    enumValues<T>().firstOrNull { it.name == name } ?: fallback
+
+private fun strings(a: JSONArray?): List<String> =
+    if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }
+
+private fun objects(a: JSONArray?): List<JSONObject> =
+    if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+
+private fun hexKey(id: Long) = "%016X".format(id)
+
+private fun parseKey(text: String): Long? =
+    text.removePrefix("0x").takeIf { it.isNotBlank() }?.let { runCatching { java.lang.Long.parseUnsignedLong(it, 16) }.getOrNull() }
+
+// --- Crypto -----------------------------------------------------------------------------------
+
+private fun deriveKey(password: String, salt: ByteArray, iterations: Int): SecretKeySpec {
+  val spec = PBEKeySpec(password.toCharArray(), salt, iterations, 256)
+  try {
+    return SecretKeySpec(SecretKeyFactory.getInstance(KDF).generateSecret(spec).encoded, "AES")
+  } finally {
+    spec.clearPassword()
+  }
+}
+
+/** The header fields the encryption is bound to, so none of them can be changed unnoticed. */
+private fun aad(d: JSONObject): ByteArray =
+    listOf(
+            d.optString("format"),
+            d.optInt("version").toString(),
+            d.optString("cipher"),
+            d.optString("kdf"),
+            d.optInt("iterations").toString(),
+            d.optString("salt"),
+            d.optString("iv"),
+        )
+        .joinToString("|")
+        .toByteArray(Charsets.UTF_8)
+
+private fun b64(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
+
+private fun unb64(text: String): ByteArray =
+    try {
+      Base64.getDecoder().decode(text)
+    } catch (_: IllegalArgumentException) {
+      throw BackupException("This backup file is damaged.")
+    }

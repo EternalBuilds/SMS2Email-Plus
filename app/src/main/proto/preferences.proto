@@ -21,6 +21,37 @@ message Preferences {
   repeated EmailPreference emails = 3;
   // Unused since Matrix support was removed; kept so settings from older versions still parse.
   repeated MatrixPreference matrices = 4;
+  // Automatic backup schedule and its last result; unset until the user opens Backup & restore.
+  BackupSettings backup = 5;
+}
+
+enum BackupFrequency {
+  BACKUP_DAILY = 0;
+  BACKUP_WEEKLY = 1;
+  BACKUP_MONTHLY = 2;
+}
+
+message BackupSettings {
+  bool enabled = 1;
+  BackupFrequency frequency = 2;
+  // 1 = Monday ... 7 = Sunday, for weekly backups.
+  int32 day_of_week = 3;
+  // 1 to 28, for monthly backups.
+  int32 day_of_month = 4;
+  int32 hour = 5;
+  int32 minute = 6;
+  // Folder chosen with the system picker; the app holds a persistable permission for it.
+  string folder_uri = 7;
+  // Backup password, AES-256-GCM encrypted with the Android Keystore (see SecretCipher.kt).
+  // Empty when backups are saved without a password.
+  bytes password_encrypted = 8;
+  // For backups without a password: whether app passwords are included anyway.
+  bool include_app_passwords = 9;
+  // How many automatic backups to keep; 0 means the default.
+  int32 keep_count = 10;
+  int64 last_run_at = 11;
+  bool last_ok = 12;
+  string last_message = 13;
 }
 
 message InputPreference {

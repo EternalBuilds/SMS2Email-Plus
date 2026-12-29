@@ -1,0 +1,2 @@
+* Backup & restore: export all settings to a file, optionally password protected, and import them again. Automatic backups can run daily, weekly or monthly to a folder you choose.
+* PGP: the PGP app now picks each recipient's key for you, and a warning shows when a recipient has no key.
