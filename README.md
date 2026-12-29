@@ -19,11 +19,12 @@
 - **SMS filtering:** choose for each forward which SMS it sends, by sender, message text and SIM, with Include and Exclude rules and a built-in tester.
 
 <p align="center">
-  <img src="metadata/en-US/images/phoneScreenshots/1_home_light.png" alt="Home" width="19%" />
-  <img src="metadata/en-US/images/phoneScreenshots/2_step1_new.png" alt="Add forward: send from" width="19%" />
-  <img src="metadata/en-US/images/phoneScreenshots/3_step3.png" alt="Add forward: options" width="19%" />
-  <img src="metadata/en-US/images/phoneScreenshots/4_forward_keys.png" alt="A forward with PGP encryption" width="19%" />
-  <img src="metadata/en-US/images/phoneScreenshots/5_home_dark.png" alt="Home in dark mode" width="19%" />
+  <img src="metadata/en-US/images/phoneScreenshots/1_home_light.png" alt="Home with two forwards" width="16%" />
+  <img src="metadata/en-US/images/phoneScreenshots/2_step1_new.png" alt="Add forward: send from" width="16%" />
+  <img src="metadata/en-US/images/phoneScreenshots/3_step3.png" alt="Add forward: options" width="16%" />
+  <img src="metadata/en-US/images/phoneScreenshots/4_filters.png" alt="SMS filters" width="16%" />
+  <img src="metadata/en-US/images/phoneScreenshots/5_forward_keys.png" alt="A forward with PGP encryption" width="16%" />
+  <img src="metadata/en-US/images/phoneScreenshots/6_home_dark.png" alt="Home in dark mode" width="16%" />
 </p>
 
 ## Download
