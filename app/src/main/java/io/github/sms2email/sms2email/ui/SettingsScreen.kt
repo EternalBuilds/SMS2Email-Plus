@@ -31,6 +31,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -164,6 +167,7 @@ fun SettingsScreen(
           AddForwardFlow(
               context = context,
               senders = senders,
+              forwards = loaded.emails,
               availableSims = availableSims,
               isPhonePermissionGranted = isPhonePermissionGranted,
               onRequestPhonePermission = onRequestPhonePermission,
@@ -180,6 +184,7 @@ fun SettingsScreen(
               availableSims = availableSims,
               isPhonePermissionGranted = isPhonePermissionGranted,
               onRequestPhonePermission = onRequestPhonePermission,
+              senders = senders,
               onOpenSender = { route = SENDER + email.senderKey() },
               onBack = { route = HOME },
           )
@@ -436,6 +441,7 @@ private const val NEW_ACCOUNT = "new"
 private fun AddForwardFlow(
     context: Context,
     senders: List<SenderAccount>,
+    forwards: List<EmailPreference>,
     availableSims: List<AvailableSim>,
     isPhonePermissionGranted: Boolean,
     onRequestPhonePermission: () -> Unit,
@@ -459,6 +465,7 @@ private fun AddForwardFlow(
   // Options, kept on a draft so the PGP key choosers can write to it.
   var draft by remember { mutableStateOf(newEmailPreference()) }
   var testing by remember { mutableStateOf(false) }
+  var copyingStep by remember { mutableStateOf<Int?>(null) }
 
   fun back() {
     if (step > 1) step -= 1 else onClose()
@@ -466,29 +473,9 @@ private fun AddForwardFlow(
   BackHandler { back() }
 
   val provider = EmailProvider.forAddress(address)
-  val newAccountValid =
-      looksLikeEmail(address) &&
-          password.isNotBlank() &&
-          (provider != EmailProvider.OTHER ||
-              (host.isNotBlank() && (port.toIntOrNull() ?: 0) in 1..65535))
   val senderEmail: EmailPreference? =
-      if (senderChoice == NEW_ACCOUNT) {
-        if (!newAccountValid) null
-        else
-            newEmailPreference()
-                .copy(
-                    smtpHost = if (provider == EmailProvider.OTHER) host.trim() else provider.host,
-                    smtpPort = if (provider == EmailProvider.OTHER) port.toInt() else provider.port,
-                    encryptionMode =
-                        if (provider == EmailProvider.OTHER) encryption else provider.encryption,
-                    smtpUser =
-                        if (provider == EmailProvider.OTHER) username.trim().ifBlank { address.trim() }
-                        else address.trim(),
-                    smtpPassword = if (provider == EmailProvider.GMAIL) password.replace(" ", "")
-                    else password,
-                    fromEmail = address.trim(),
-                )
-      } else senders.firstOrNull { it.key == senderChoice }?.sample
+      if (senderChoice == NEW_ACCOUNT) newSenderOrNull(address, password, host, port, encryption, username)
+      else senders.firstOrNull { it.key == senderChoice }?.sample
   val sendTo: List<String> =
       if (sameAddress) listOfNotNull(senderEmail?.senderAddress()?.takeIf { it.isNotBlank() })
       else withPending(parseRecipients(otherAddresses), otherPending)
@@ -626,6 +613,7 @@ private fun AddForwardFlow(
       }
       2 -> {
         PageHeading("Send to", "Where your SMS should arrive.")
+        if (forwards.isNotEmpty()) CopyFromButton { copyingStep = 2 }
         SectionHeader("Address")
         SectionCard {
           ListItem(
@@ -656,6 +644,7 @@ private fun AddForwardFlow(
       }
       else -> {
         PageHeading("Options", "You can change these later.")
+        if (forwards.isNotEmpty()) CopyFromButton { copyingStep = 3 }
         OptionsSections(
             context = context,
             email = draft,
@@ -667,6 +656,222 @@ private fun AddForwardFlow(
         )
       }
     }
+  }
+
+  copyingStep?.let { copyStep ->
+    CopyFromDialog(
+        forwards = forwards,
+        what = if (copyStep == 2) "Send to addresses" else "PGP, SIM cards and filters",
+        onDismiss = { copyingStep = null },
+        onCopy = { from ->
+          if (copyStep == 2) {
+            sameAddress = false
+            otherAddresses = from.recipients.joinToString(", ")
+            otherPending = ""
+          } else {
+            draft =
+                draft.copy(
+                    pgpMode = from.pgpMode,
+                    pgpProvider = from.pgpProvider,
+                    pgpKeyIds = from.pgpKeyIds,
+                    pgpSignKeyId = from.pgpSignKeyId,
+                    inputs = from.inputs,
+                    filters = from.filters,
+                )
+          }
+          Toast.makeText(context, "Copied from the forward", Toast.LENGTH_SHORT).show()
+        },
+    )
+  }
+}
+
+/** The sign-in details typed in [NewAccountForm], or null while they are incomplete. */
+private fun newSenderOrNull(
+    address: String,
+    password: String,
+    host: String,
+    port: String,
+    encryption: SmtpEncryptionMode,
+    username: String,
+): EmailPreference? {
+  val provider = EmailProvider.forAddress(address)
+  val valid =
+      looksLikeEmail(address) &&
+          password.isNotBlank() &&
+          (provider != EmailProvider.OTHER ||
+              (host.isNotBlank() && (port.toIntOrNull() ?: 0) in 1..65535))
+  if (!valid) return null
+  return newEmailPreference()
+      .copy(
+          smtpHost = if (provider == EmailProvider.OTHER) host.trim() else provider.host,
+          smtpPort = if (provider == EmailProvider.OTHER) port.toInt() else provider.port,
+          encryptionMode = if (provider == EmailProvider.OTHER) encryption else provider.encryption,
+          smtpUser =
+              if (provider == EmailProvider.OTHER) username.trim().ifBlank { address.trim() }
+              else address.trim(),
+          smtpPassword = if (provider == EmailProvider.GMAIL) password.replace(" ", "") else password,
+          fromEmail = address.trim(),
+      )
+}
+
+/** A full-screen form for a new send-from account, used from a forward's page. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NewAccountDialog(context: Context, onDismiss: () -> Unit, onSave: (EmailPreference) -> Unit) {
+  var address by rememberSaveable { mutableStateOf("") }
+  var password by rememberSaveable { mutableStateOf("") }
+  var host by rememberSaveable { mutableStateOf("") }
+  var port by rememberSaveable { mutableStateOf("587") }
+  var encryption by rememberSaveable { mutableStateOf(SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_STARTTLS) }
+  var username by rememberSaveable { mutableStateOf("") }
+  val account = newSenderOrNull(address, password, host, port, encryption, username)
+  androidx.compose.ui.window.Dialog(
+      onDismissRequest = onDismiss,
+      properties =
+          androidx.compose.ui.window.DialogProperties(
+              usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+  ) {
+    JourneyScaffold(
+        title = "New account",
+        progress = "",
+        onBack = onDismiss,
+        primaryLabel = "Use this account",
+        primaryEnabled = account != null,
+        onPrimary = { account?.let(onSave) },
+    ) {
+      NewAccountForm(
+          context = context,
+          provider = EmailProvider.forAddress(address),
+          address = address,
+          onAddress = { address = it },
+          password = password,
+          onPassword = { password = it },
+          host = host,
+          onHost = { host = it },
+          port = port,
+          onPort = { port = it },
+          encryption = encryption,
+          onEncryption = { encryption = it },
+          username = username,
+          onUsername = { username = it },
+      )
+    }
+  }
+}
+
+/**
+ * Chooses which account a forward sends from: one of the existing accounts or a new one. "Edit
+ * account" opens the chosen account's own page, where its password and server live.
+ */
+@Composable
+private fun SendFromDialog(
+    senders: List<SenderAccount>,
+    currentKey: String,
+    onDismiss: () -> Unit,
+    onPick: (SenderAccount) -> Unit,
+    onNewAccount: () -> Unit,
+    onEditAccount: () -> Unit,
+) {
+  var selected by remember { mutableStateOf(currentKey) }
+  ModernDialog(
+      icon = Icons.Outlined.AccountCircle,
+      title = "Send from",
+      subtitle = "The email account this forward sends from.",
+      onDismiss = onDismiss,
+      actions = {
+        DialogButtons(dismissLabel = "Cancel", onDismiss = onDismiss, confirmLabel = "Save") {
+          senders.firstOrNull { it.key == selected }?.let { if (it.key != currentKey) onPick(it) }
+          onDismiss()
+        }
+      },
+  ) {
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+    ) {
+      senders.forEachIndexed { index, account ->
+        if (index > 0) RowDivider()
+        ListItem(
+            modifier = Modifier.clickable { selected = account.key },
+            colors = transparentListItem(),
+            leadingContent = { LetterAvatar(account.address, StepTint.BLUE) },
+            headlineContent = { Text(account.address) },
+            supportingContent = { Text(account.provider.label) },
+            trailingContent = { RadioButton(selected = selected == account.key, onClick = null) },
+        )
+      }
+      if (senders.isNotEmpty()) RowDivider()
+      ListItem(
+          modifier = Modifier.clickable(onClick = onNewAccount),
+          colors = transparentListItem(),
+          leadingContent = {
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+              Icon(Icons.Outlined.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+          },
+          headlineContent = { Text("New account", color = MaterialTheme.colorScheme.primary) },
+      )
+    }
+    TextButton(onClick = onEditAccount) { Text("Edit ${senders.firstOrNull { it.key == currentKey }?.address ?: "this account"}") }
+  }
+}
+
+/**
+ * Picks an existing forward to copy settings from, while adding a new one. [what] says which
+ * settings, for example "Send to addresses".
+ */
+@Composable
+private fun CopyFromDialog(
+    forwards: List<EmailPreference>,
+    what: String,
+    onDismiss: () -> Unit,
+    onCopy: (EmailPreference) -> Unit,
+) {
+  var selected by remember { mutableStateOf(forwards.firstOrNull()?.id) }
+  ModernDialog(
+      icon = Icons.Outlined.ContentCopy,
+      title = "Copy from a forward",
+      subtitle = "Copies its $what into this new forward. You can still change them.",
+      onDismiss = onDismiss,
+      actions = {
+        DialogButtons(
+            dismissLabel = "Cancel",
+            onDismiss = onDismiss,
+            confirmLabel = "Copy",
+            confirmEnabled = selected != null,
+        ) {
+          forwards.firstOrNull { it.id == selected }?.let(onCopy)
+          onDismiss()
+        }
+      },
+  ) {
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+    ) {
+      forwards.forEachIndexed { index, forward ->
+        if (index > 0) RowDivider()
+        ListItem(
+            modifier = Modifier.clickable { selected = forward.id },
+            colors = transparentListItem(),
+            overlineContent = { Text("Forward ${index + 1}") },
+            headlineContent = { Text(forward.recipients.joinToString("\n").ifBlank { "No address" }) },
+            trailingContent = { RadioButton(selected = selected == forward.id, onClick = null) },
+        )
+      }
+    }
+  }
+}
+
+/** The "Copy from another forward" button under a journey page's heading. */
+@Composable
+private fun CopyFromButton(onClick: () -> Unit) {
+  OutlinedButton(onClick = onClick, modifier = Modifier.padding(start = 4.dp, top = 12.dp)) {
+    Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+    Spacer(Modifier.size(8.dp))
+    Text("Copy from another forward")
   }
 }
 
@@ -823,11 +1028,14 @@ private fun ForwardPage(
     availableSims: List<AvailableSim>,
     isPhonePermissionGranted: Boolean,
     onRequestPhonePermission: () -> Unit,
+    senders: List<SenderAccount>,
     onOpenSender: () -> Unit,
     onBack: () -> Unit,
 ) {
   val scope = rememberCoroutineScope()
   var editAddress by rememberSaveable { mutableStateOf(false) }
+  var chooseSender by rememberSaveable { mutableStateOf(false) }
+  var newAccount by rememberSaveable { mutableStateOf(false) }
   var confirmRemove by rememberSaveable { mutableStateOf(false) }
   var testing by remember { mutableStateOf(false) }
   val update: ((EmailPreference) -> EmailPreference) -> Unit = { transform ->
@@ -906,7 +1114,7 @@ private fun ForwardPage(
     ) {
       SectionCard {
         ListItem(
-            modifier = Modifier.clickable(onClick = onOpenSender),
+            modifier = Modifier.clickable { chooseSender = true },
             colors = transparentListItem(),
             leadingContent = { LetterAvatar(email.senderAddress(), StepTint.BLUE) },
             overlineContent = { Text("Send from") },
@@ -941,6 +1149,32 @@ private fun ForwardPage(
     }
   }
 
+  if (chooseSender) {
+    SendFromDialog(
+        senders = senders,
+        currentKey = email.senderKey(),
+        onDismiss = { chooseSender = false },
+        onPick = { account -> update { it.withSenderOf(account.sample) } },
+        onNewAccount = {
+          chooseSender = false
+          newAccount = true
+        },
+        onEditAccount = {
+          chooseSender = false
+          onOpenSender()
+        },
+    )
+  }
+  if (newAccount) {
+    NewAccountDialog(
+        context = context,
+        onDismiss = { newAccount = false },
+        onSave = { account ->
+          update { it.withSenderOf(account) }
+          newAccount = false
+        },
+    )
+  }
   if (editAddress) {
     RecipientsDialog(
         initial = email.recipients,
