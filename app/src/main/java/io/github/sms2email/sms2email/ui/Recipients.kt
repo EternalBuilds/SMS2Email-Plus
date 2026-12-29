@@ -155,26 +155,16 @@ internal fun RowScope.DialogButtons(
 // Addresses
 // ---------------------------------------------------------------------------------------------
 
-/**
- * One address on a line of its own: a small mail icon, the address (wrapping when long) and, in an
- * editor, a remove button.
- */
+/** One address on a line of its own (wrapping when long) and, in an editor, a remove button. */
 @Composable
 internal fun AddressRow(address: String, onRemove: (() -> Unit)? = null, modifier: Modifier = Modifier) {
   Row(
       modifier = modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(
-        Icons.Outlined.Email,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(18.dp),
-    )
-    Spacer(Modifier.size(10.dp))
     Text(
         address,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.weight(1f),
     )
@@ -220,7 +210,7 @@ internal fun RecipientsEditor(
         addresses.forEachIndexed { index, address ->
           if (index > 0) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 44.dp),
+                modifier = Modifier.padding(start = 16.dp),
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
           }
