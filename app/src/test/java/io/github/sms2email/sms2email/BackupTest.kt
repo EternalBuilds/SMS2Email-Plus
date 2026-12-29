@@ -151,6 +151,18 @@ class BackupTest {
   }
 
   @Test
+  fun timesAreShownIn12HourFormat() {
+    assertEquals("12:00 AM", io.github.sms2email.sms2email.backup.formatTime12(0, 0))
+    assertEquals("2:05 AM", io.github.sms2email.sms2email.backup.formatTime12(2, 5))
+    assertEquals("12:30 PM", io.github.sms2email.sms2email.backup.formatTime12(12, 30))
+    assertEquals("11:59 PM", io.github.sms2email.sms2email.backup.formatTime12(23, 59))
+    assertEquals(
+        "Every Sunday at 2:00 AM",
+        io.github.sms2email.sms2email.backup.scheduleSummary(
+            BackupSettings(frequency = BackupFrequency.WEEKLY, dayOfWeek = 7, hour = 2)))
+  }
+
+  @Test
   fun nextBackupTimes() {
     val zone = ZoneId.of("Asia/Kolkata")
     // Tuesday 29 Dec 2026, 19:42.

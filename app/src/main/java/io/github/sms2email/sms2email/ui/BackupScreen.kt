@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,6 +77,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -132,7 +134,15 @@ internal fun SettingsPage(onOpenBackup: () -> Unit, onBack: () -> Unit) {
   }
 }
 
-private val STATUS_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm")
+private val STATUS_TIME = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.ENGLISH)
+
+/** "Last backup 29 Dec, 11:14 PM · OK", and whether it failed; null before the first one. */
+private fun lastBackupText(b: BackupSettings): Pair<String, Boolean>? {
+  if (b.lastRunAt == 0L) return null
+  val time = STATUS_TIME.format(Instant.ofEpochMilli(b.lastRunAt).atZone(ZoneId.systemDefault()))
+  return if (b.lastOk) "Last backup $time · OK" to false
+  else "Last backup $time · Failed: ${b.lastMessage}" to true
+}
 
 private sealed interface ImportStep {
   data class NeedsPassword(val file: BackupFile.Encrypted, val error: String? = null) : ImportStep
@@ -148,9 +158,7 @@ internal fun BackupPage(context: Context, config: AppConfig, onBack: () -> Unit)
   var pendingExport by remember { mutableStateOf<String?>(null) }
   var importStep by remember { mutableStateOf<ImportStep?>(null) }
   var importError by remember { mutableStateOf<String?>(null) }
-  var editSchedule by rememberSaveable { mutableStateOf(false) }
-  var editProtection by rememberSaveable { mutableStateOf(false) }
-  var editKeep by rememberSaveable { mutableStateOf(false) }
+  var settingUp by rememberSaveable { mutableStateOf(false) }
 
   fun changeBackup(transform: (BackupSettings) -> BackupSettings) {
     scope.launch {
@@ -215,16 +223,6 @@ internal fun BackupPage(context: Context, config: AppConfig, onBack: () -> Unit)
         }
       }
 
-  val pickFolder =
-      rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-          context.contentResolver.takePersistableUriPermission(
-              uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        }
-        changeBackup { it.copy(folderUri = uri.toString(), enabled = true) }
-      }
-
   SubPage("Backup & restore", onBack) {
     SectionHeader("Export")
     SectionCard {
@@ -253,71 +251,62 @@ internal fun BackupPage(context: Context, config: AppConfig, onBack: () -> Unit)
     SectionHeader("Automatic backup")
     SectionCard {
       ListItem(
+          modifier = Modifier.clickable { settingUp = true },
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.Schedule, contentDescription = null) },
           headlineContent = { Text("Automatic backup") },
-          supportingContent = { Text(if (backup.enabled) scheduleSummary(backup) else "Off") },
+          supportingContent = {
+            Column {
+              Text(
+                  if (backup.enabled)
+                      "${scheduleSummary(backup)} · ${folderLabel(backup.folderUri)} · " +
+                          if (backup.password.isNotEmpty()) "password protected" else "no password"
+                  else "Off")
+              lastBackupText(backup)?.let { (text, failed) ->
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+              }
+            }
+          },
           trailingContent = {
+            // Turning it on opens the setup page; it is only switched on once everything is set.
             Switch(
                 checked = backup.enabled,
                 onCheckedChange = { on ->
-                  if (on && backup.folderUri.isBlank()) pickFolder.launch(null)
-                  else changeBackup { it.copy(enabled = on) }
+                  if (on) settingUp = true else changeBackup { it.copy(enabled = false) }
                 },
             )
           },
       )
       if (backup.enabled) {
         RowDivider()
-        SettingRow("Schedule", scheduleSummary(backup) + " (approximately)") { editSchedule = true }
-        RowDivider()
-        SettingRow("Folder", folderLabel(backup.folderUri).ifBlank { "Not chosen" }) { pickFolder.launch(null) }
-        RowDivider()
-        SettingRow(
-            "Password",
-            when {
-              backup.password.isNotEmpty() -> "On"
-              backup.includeAppPasswords -> "Off · app passwords included"
-              else -> "Off · app passwords left out"
-            },
-            warn = backup.password.isEmpty() && backup.includeAppPasswords,
-        ) {
-          editProtection = true
+        Row(modifier = Modifier.padding(horizontal = 8.dp)) {
+          TextButton(onClick = { settingUp = true }) { Text("Change settings") }
+          TextButton(
+              onClick = {
+                runAutoBackupNow(context)
+                Toast.makeText(context, "Backing up…", Toast.LENGTH_SHORT).show()
+              }) {
+                Text("Back up now")
+              }
         }
-        RowDivider()
-        SettingRow("Keep last", "${backup.keepCount} ${if (backup.keepCount == 1) "backup" else "backups"}") {
-          editKeep = true
-        }
-        RowDivider()
-        ListItem(
-            colors = transparentListItem(),
-            headlineContent = { Text("Last backup") },
-            supportingContent = {
-              val time =
-                  if (backup.lastRunAt == 0L) null
-                  else STATUS_TIME.format(Instant.ofEpochMilli(backup.lastRunAt).atZone(ZoneId.systemDefault()))
-              Text(
-                  when {
-                    time == null -> "None yet"
-                    backup.lastOk -> "$time · OK"
-                    else -> "$time · Failed: ${backup.lastMessage}"
-                  },
-                  color =
-                      if (time != null && !backup.lastOk) MaterialTheme.colorScheme.error
-                      else MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            },
-            trailingContent = {
-              TextButton(
-                  onClick = {
-                    runAutoBackupNow(context)
-                    Toast.makeText(context, "Backing up…", Toast.LENGTH_SHORT).show()
-                  }) {
-                    Text("Back up now")
-                  }
-            },
-        )
       }
+    }
+  }
+
+  if (settingUp) {
+    AutoBackupSetup(
+        initial = backup,
+        editing = backup.enabled,
+        onDismiss = { settingUp = false },
+    ) { settings ->
+      settingUp = false
+      changeBackup { settings.copy(enabled = true) }
+      Toast.makeText(context, "Automatic backup is on", Toast.LENGTH_SHORT).show()
     }
   }
 
@@ -335,30 +324,6 @@ internal fun BackupPage(context: Context, config: AppConfig, onBack: () -> Unit)
             withContext(Dispatchers.Default) { writeBackup(config.emails, password, include, appVersion(context)) }
         saveFile.launch(backupFileName(LocalDateTime.now()))
       }
-    }
-  }
-  if (editProtection) {
-    ProtectionDialog(
-        title = "Backup password",
-        confirmLabel = "Save",
-        initialPassword = backup.password,
-        initialInclude = backup.includeAppPasswords,
-        onDismiss = { editProtection = false },
-    ) { password, include ->
-      editProtection = false
-      changeBackup { it.copy(password = password, includeAppPasswords = include) }
-    }
-  }
-  if (editSchedule) {
-    ScheduleDialog(backup, onDismiss = { editSchedule = false }) { updated ->
-      editSchedule = false
-      changeBackup { updated }
-    }
-  }
-  if (editKeep) {
-    KeepDialog(backup.keepCount, onDismiss = { editKeep = false }) { keep ->
-      editKeep = false
-      changeBackup { it.copy(keepCount = keep) }
     }
   }
   importError?.let { message ->
@@ -570,78 +535,4 @@ private fun ChoiceLine(title: String, text: String, selected: Boolean, warn: Boo
       },
       trailingContent = { RadioButton(selected = selected, onClick = null) },
   )
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun ScheduleDialog(initial: BackupSettings, onDismiss: () -> Unit, onSave: (BackupSettings) -> Unit) {
-  var frequency by remember { mutableStateOf(initial.frequency) }
-  var dayOfWeek by remember { mutableStateOf(initial.dayOfWeek) }
-  var dayOfMonth by remember { mutableStateOf(initial.dayOfMonth) }
-  val time = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = true)
-  ModernDialog(
-      icon = Icons.Outlined.Schedule,
-      title = "Schedule",
-      subtitle = "Android runs backups around this time, sometimes a little later to save battery.",
-      onDismiss = onDismiss,
-      actions = {
-        DialogButtons("Cancel", onDismiss, "Save") {
-          onSave(
-              initial.copy(
-                  frequency = frequency,
-                  dayOfWeek = dayOfWeek,
-                  dayOfMonth = dayOfMonth,
-                  hour = time.hour,
-                  minute = time.minute,
-              ))
-        }
-      },
-  ) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-      BackupFrequency.entries.forEachIndexed { index, f ->
-        SegmentedButton(
-            selected = frequency == f,
-            onClick = { frequency = f },
-            shape = SegmentedButtonDefaults.itemShape(index, BackupFrequency.entries.size),
-        ) {
-          Text(f.name.lowercase().replaceFirstChar { it.uppercase() })
-        }
-      }
-    }
-    when (frequency) {
-      BackupFrequency.WEEKLY ->
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (1..7).forEach { d ->
-              FilterChip(selected = dayOfWeek == d, onClick = { dayOfWeek = d }, label = { Text(dayName(d).take(3)) })
-            }
-          }
-      BackupFrequency.MONTHLY ->
-          Column {
-            Text("Day of the month", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              (1..28).forEach { d ->
-                FilterChip(selected = dayOfMonth == d, onClick = { dayOfMonth = d }, label = { Text("$d") })
-              }
-            }
-          }
-      BackupFrequency.DAILY -> {}
-    }
-    TimeInput(state = time)
-  }
-}
-
-@Composable
-private fun KeepDialog(initial: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
-  var keep by remember { mutableStateOf(initial) }
-  ModernDialog(
-      icon = Icons.Outlined.Backup,
-      title = "Keep last",
-      subtitle = "Older automatic backups in the folder are deleted. Other files are never touched.",
-      onDismiss = onDismiss,
-      actions = { DialogButtons("Cancel", onDismiss, "Save") { onSave(keep) } },
-  ) {
-    listOf(1, 2, 3, 5, 10).forEach { n ->
-      ChoiceLine("$n ${if (n == 1) "backup" else "backups"}", if (n == 2) "Default" else "", keep == n) { keep = n }
-    }
-  }
 }

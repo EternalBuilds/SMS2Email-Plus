@@ -35,9 +35,16 @@ private val DAY_NAMES = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Fr
 
 fun dayName(dayOfWeek: Int) = DAY_NAMES[(dayOfWeek - 1).coerceIn(0, 6)]
 
-/** "Daily at 02:00", "Every Sunday at 02:00" or "Monthly on day 1 at 02:00". */
+/** 12-hour time, for example "2:00 AM". */
+fun formatTime12(hour: Int, minute: Int): String {
+  val h = hour.coerceIn(0, 23)
+  val shown = if (h % 12 == 0) 12 else h % 12
+  return "%d:%02d %s".format(shown, minute.coerceIn(0, 59), if (h < 12) "AM" else "PM")
+}
+
+/** "Daily at 2:00 AM", "Every Sunday at 2:00 AM" or "Monthly on day 1 at 2:00 AM". */
 fun scheduleSummary(s: BackupSettings): String {
-  val time = "%02d:%02d".format(s.hour, s.minute)
+  val time = formatTime12(s.hour, s.minute)
   return when (s.frequency) {
     BackupFrequency.DAILY -> "Daily at $time"
     BackupFrequency.WEEKLY -> "Every ${dayName(s.dayOfWeek)} at $time"
