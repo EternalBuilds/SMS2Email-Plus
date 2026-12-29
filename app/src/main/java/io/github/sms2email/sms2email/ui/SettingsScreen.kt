@@ -356,15 +356,6 @@ private fun HomePage(
                   email.recipients.forEach { AddressRow(it) }
                 }
               },
-              // Where it is sent from, kept quiet: the recipients are what the user looks for.
-              supportingContent = {
-                Text(
-                    "From " + email.senderAddress().ifBlank { "an account not set up" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-              },
               trailingContent = {
                 Switch(
                     checked = email.enabled,
