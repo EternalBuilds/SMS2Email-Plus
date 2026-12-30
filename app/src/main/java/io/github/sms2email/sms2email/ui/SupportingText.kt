@@ -7,18 +7,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.RichTooltip
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,32 +30,61 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------------------------------------
 // Explanations and errors. Explanations stay out of the way: a small info button beside a title
-// opens them in a dialog, so screens show only titles and values. Errors are shown in place,
+// opens them in a rich tooltip, so screens show only titles and values. What must not be missed
+// goes in a footer below its section instead. Errors are shown in place,
 // with an error icon so they never rely on colour alone, and screen readers announce them when
 // they appear.
 // ---------------------------------------------------------------------------------------------
 
-/** A small info button that opens [info] in a dialog titled [title]. */
+/**
+ * A small info button that shows [info] in a Material rich tooltip titled [title]. The tooltip
+ * stays until the user taps elsewhere, so there is time to read it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InfoButton(title: String, info: String) {
-  var open by rememberSaveable(title) { mutableStateOf(false) }
-  IconButton(onClick = { open = true }, modifier = Modifier.size(32.dp)) {
+  val state = rememberTooltipState(isPersistent = true)
+  val scope = rememberCoroutineScope()
+  TooltipBox(
+      positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+      tooltip = { RichTooltip(title = { Text(title) }) { Text(info) } },
+      state = state,
+  ) {
+    IconButton(onClick = { scope.launch { state.show() } }, modifier = Modifier.size(32.dp)) {
+      Icon(
+          Icons.Outlined.Info,
+          contentDescription = "About $title",
+          modifier = Modifier.size(18.dp),
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+/**
+ * Something worth knowing before acting, shown below a section, like the footers in Android's
+ * Settings. For what must not be missed; other explanations go in an [InfoButton].
+ */
+@Composable
+internal fun Footer(text: String, modifier: Modifier = Modifier) {
+  Row(
+      verticalAlignment = Alignment.Top,
+      modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+  ) {
     Icon(
         Icons.Outlined.Info,
-        contentDescription = "About $title",
-        modifier = Modifier.size(18.dp),
+        contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 1.dp, end = 8.dp).size(16.dp),
     )
-  }
-  if (open) {
-    AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text(title) },
-        text = { Text(info) },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("Got it") } },
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
   }
 }

@@ -280,7 +280,7 @@ internal fun AutoBackupSetup(
         SectionHeader(
             "Password",
             "With a password, the backups will be encrypted and include app passwords. You'll " +
-                "need the password to import them, and a forgotten password can't be recovered.")
+                "need the password to import them.")
         SectionCard {
           ListItem(
               modifier = Modifier.clickable { protect = !protect },
@@ -329,10 +329,9 @@ internal fun AutoBackupSetup(
             }
           }
         }
+        if (protect) Footer("A forgotten password can't be recovered, and backups made with it can't be imported.")
 
-        SectionHeader(
-            "Keep last",
-            "Older automatic backups in the folder will be deleted. Other files won't be touched.")
+        SectionHeader("Keep last")
         SectionCard {
           Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -361,6 +360,7 @@ internal fun AutoBackupSetup(
             Box(Modifier.padding(top = 6.dp)) { ErrorLines(listOfNotNull(keepError)) }
           }
         }
+        Footer("Older automatic backups in the folder will be deleted. Other files won't be touched.")
       }
     }
   }
