@@ -212,15 +212,10 @@ internal fun AutoBackupSetup(
                   .padding(horizontal = 16.dp)
                   .padding(bottom = 16.dp),
       ) {
-        Text(
-            "Backups will be saved to a folder on this phone. Android will run them around the " +
-                "chosen time, sometimes a little later to save battery.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-        )
-
-        SectionHeader("Schedule")
+        SectionHeader(
+            "Schedule",
+            "Android will run each backup around the chosen time, sometimes a little later to " +
+                "save battery.")
         SectionCard {
           Column(
               modifier = Modifier.padding(16.dp),
@@ -266,23 +261,26 @@ internal fun AutoBackupSetup(
           )
         }
 
-        SectionHeader("Folder")
+        SectionHeader(
+            "Folder",
+            "The folder on this phone where the backup files will be saved. Android will ask " +
+                "you to allow access to it.")
         SectionCard {
           ListItem(
               modifier = Modifier.clickable { pickFolder.launch(null) },
               colors = transparentListItem(),
               headlineContent = { Text(if (folder.isBlank()) "Choose a folder" else folderLabel(folder)) },
               supportingContent = {
-                SupportingText(
-                    hint = "Where the backup files will be saved",
-                    errors = listOfNotNull(folderError.takeIf { tried }),
-                )
+                ErrorLines(listOfNotNull(folderError.takeIf { tried }))
               },
               trailingContent = { Chevron() },
           )
         }
 
-        SectionHeader("Password")
+        SectionHeader(
+            "Password",
+            "With a password, the backups will be encrypted and include app passwords. You'll " +
+                "need the password to import them, and a forgotten password can't be recovered.")
         SectionCard {
           ListItem(
               modifier = Modifier.clickable { protect = !protect },
@@ -307,8 +305,7 @@ internal fun AutoBackupSetup(
                   "Password",
                   isError = tooShort,
                   supportingText =
-                      if (tooShort) "At least $MIN_BACKUP_PASSWORD_LENGTH characters."
-                      else "You'll need it to import the backups. A forgotten password can't be recovered.",
+                      if (tooShort) "At least $MIN_BACKUP_PASSWORD_LENGTH characters." else null,
               )
               PasswordField(
                   confirm,
@@ -333,7 +330,9 @@ internal fun AutoBackupSetup(
           }
         }
 
-        SectionHeader("Keep last")
+        SectionHeader(
+            "Keep last",
+            "Older automatic backups in the folder will be deleted. Other files won't be touched.")
         SectionCard {
           Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -359,12 +358,7 @@ internal fun AutoBackupSetup(
               Spacer(Modifier.size(12.dp))
               Text(if (keep == 1) "backup" else "backups")
             }
-            Box(Modifier.padding(top = 6.dp)) {
-              SupportingText(
-                  hint = "Older automatic backups in the folder will be deleted. Other files won't be touched.",
-                  errors = listOfNotNull(keepError),
-              )
-            }
+            Box(Modifier.padding(top = 6.dp)) { ErrorLines(listOfNotNull(keepError)) }
           }
         }
       }

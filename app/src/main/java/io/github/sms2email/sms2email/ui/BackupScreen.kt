@@ -133,8 +133,12 @@ internal fun SettingsPage(onOpenBackup: () -> Unit, onBack: () -> Unit) {
           modifier = Modifier.clickable(onClick = onOpenBackup),
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.Backup, contentDescription = null) },
-          headlineContent = { Text("Backup & restore") },
-          supportingContent = { Text("Export, import and automatic backups") },
+          headlineContent = {
+            InfoTitle(
+                "Backup & restore",
+                "Export all forwards and settings to a file, import them from one, and set up " +
+                    "automatic backups.")
+          },
           trailingContent = { Chevron() },
       )
     }
@@ -144,8 +148,9 @@ internal fun SettingsPage(onOpenBackup: () -> Unit, onBack: () -> Unit) {
           modifier = Modifier.clickable { context.startActivity(Intent(context, AboutActivity::class.java)) },
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.Info, contentDescription = null) },
-          headlineContent = { Text("About and licences") },
-          supportingContent = { Text("Version, source code and open-source licences") },
+          headlineContent = {
+            InfoTitle("About and licences", "The app's version, its source code and the open-source licences it uses.")
+          },
           trailingContent = { Chevron() },
       )
     }
@@ -250,8 +255,12 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
           modifier = Modifier.clickable { exporting = true },
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.FileUpload, contentDescription = null) },
-          headlineContent = { Text("Export now") },
-          supportingContent = { Text("Save all forwards and their settings to a file") },
+          headlineContent = {
+            InfoTitle(
+                "Export now",
+                "Saves all forwards, accounts and settings to a file you choose, optionally " +
+                    "protected with a password.")
+          },
           trailingContent = { Chevron() },
       )
     }
@@ -262,8 +271,12 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
           modifier = Modifier.clickable { openFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.FileDownload, contentDescription = null) },
-          headlineContent = { Text("Import from file") },
-          supportingContent = { Text("Restore forwards from an SMS2Email+ backup") },
+          headlineContent = {
+            InfoTitle(
+                "Import from file",
+                "Restores forwards and settings from an SMS2Email+ backup. You'll be able to add " +
+                    "them to your current forwards or replace them.")
+          },
           trailingContent = { Chevron() },
       )
     }

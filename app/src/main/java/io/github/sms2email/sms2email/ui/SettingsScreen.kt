@@ -54,6 +54,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -418,13 +419,16 @@ private fun HomePage(
               modifier = Modifier.clickable { onOpenForward(email.id) },
               colors = transparentListItem(),
               overlineContent = {
-                Text(
-                    if (email.isConfigured()) "Forward ${index + 1}"
-                    else "Forward ${index + 1} · Incomplete",
-                    color =
-                        if (email.isConfigured()) Color.Unspecified else MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
+                if (email.isConfigured()) {
+                  Text("Forward ${index + 1}", modifier = Modifier.padding(bottom = 8.dp))
+                } else {
+                  ErrorText(
+                      "Forward ${index + 1} · Incomplete",
+                      style = LocalTextStyle.current,
+                      topPadding = 0.dp,
+                      modifier = Modifier.padding(bottom = 8.dp),
+                  )
+                }
               },
               headlineContent = {
                 // Each address in its own pill, so a forward to several people reads clearly.
@@ -613,7 +617,10 @@ private fun AddForwardFlow(
   ) {
     when (step) {
       1 -> {
-        PageHeading("Send from", "The email account that sends your SMS.")
+        PageHeading(
+            "Send from",
+            "The email account that will send your SMS. It signs in with an app password, which " +
+                "your email provider creates for apps like this one.")
         if (senders.isNotEmpty()) {
           SectionHeader("Saved accounts")
           SectionCard {
@@ -646,13 +653,14 @@ private fun AddForwardFlow(
                   }
                 },
                 headlineContent = {
-                  Text(
+                  InfoTitle(
                       "New account",
+                      "Sign in with an email address and an app password. For Gmail, Outlook, " +
+                          "Yahoo and iCloud the server settings will be filled in for you.",
                       color = MaterialTheme.colorScheme.primary,
                       fontWeight = FontWeight.Medium,
                   )
                 },
-                supportingContent = { Text("Sign in with an email and app password") },
                 trailingContent = {
                   RadioButton(selected = senderChoice == NEW_ACCOUNT, onClick = null)
                 },
@@ -680,7 +688,9 @@ private fun AddForwardFlow(
         }
       }
       2 -> {
-        PageHeading("Send to", "Where your SMS will arrive.")
+        PageHeading(
+            "Send to",
+            "The addresses where your SMS will arrive. It can be the same address as Send from.")
         if (forwards.isNotEmpty()) CopyFromButton { copyingStep = 2 }
         SectionHeader("Address")
         SectionCard {
@@ -695,8 +705,12 @@ private fun AddForwardFlow(
           ListItem(
               modifier = Modifier.clickable { sameAddress = false },
               colors = transparentListItem(),
-              headlineContent = { Text("Other addresses") },
-              supportingContent = { Text("One or more, all sent the same email") },
+              headlineContent = {
+                InfoTitle(
+                    "Other addresses",
+                    "One or more addresses. Everyone here will get the same email, and each " +
+                        "of them will see the others.")
+              },
               trailingContent = { RadioButton(selected = !sameAddress, onClick = null) },
           )
           if (!sameAddress) {
@@ -711,7 +725,10 @@ private fun AddForwardFlow(
         }
       }
       else -> {
-        PageHeading("Options", "You can change these later.")
+        PageHeading(
+            "Options",
+            "PGP encryption, which SIMs and which messages. All of them are optional, and you " +
+                "can change them later.")
         if (forwards.isNotEmpty()) CopyFromButton { copyingStep = 3 }
         OptionsSections(
             context = context,
@@ -1334,8 +1351,12 @@ private fun OptionsSections(
       !isPhonePermissionGranted ->
           ListItem(
               colors = transparentListItem(),
-              headlineContent = { Text("SIM cards") },
-              supportingContent = { Text("All SIMs. Allow SIM access to choose specific SIMs.") },
+              headlineContent = {
+                InfoTitle(
+                    "SIM cards",
+                    "SMS from all SIMs will be forwarded. Allow SIM access to choose specific SIMs.")
+              },
+              supportingContent = { Text("All SIMs") },
               trailingContent = { TextButton(onClick = onRequestPhonePermission) { Text("Allow") } },
           )
       availableSims.size < 2 ->
@@ -1517,12 +1538,11 @@ private fun SenderPage(
               Text(if (account.provider == EmailProvider.OTHER) "Password" else "App password")
             },
             headlineContent = {
-              Text(
-                  if (sample.smtpPassword.isEmpty()) "Not set" else "••••••••••••",
-                  color =
-                      if (sample.smtpPassword.isEmpty()) MaterialTheme.colorScheme.error
-                      else Color.Unspecified,
-              )
+              if (sample.smtpPassword.isEmpty()) {
+                ErrorText("Not set", style = LocalTextStyle.current, topPadding = 0.dp)
+              } else {
+                Text("••••••••••••")
+              }
             },
             trailingContent = { Chevron() },
         )
@@ -1723,7 +1743,9 @@ private fun ColumnScope.PgpRows(
   if (providers.isEmpty()) {
     ListItem(
         colors = transparentListItem(),
-        headlineContent = { Text("No PGP app installed", color = MaterialTheme.colorScheme.error) },
+        headlineContent = {
+          ErrorText("No PGP app installed", style = LocalTextStyle.current, topPadding = 0.dp)
+        },
         supportingContent = { Text("Install one, then check again.") },
         trailingContent = {
           Row {
@@ -1772,7 +1794,18 @@ private fun ColumnScope.PgpRows(
     ListItem(
         modifier = Modifier.clickable { attempt(OpenPgpStep.RECIPIENT) },
         colors = transparentListItem(),
-        headlineContent = { Text("Recipient key") },
+        headlineContent = {
+          val sender = email.senderAddress()
+          val senderIsRecipient =
+              sender.isBlank() || email.recipients.any { it.equals(sender, ignoreCase = true) }
+          InfoTitle(
+              "Recipient key",
+              "Each email will be encrypted to the keys ticked here, and only they will be able " +
+                  "to read it. Tick one public key for each recipient." +
+                  if (senderIsRecipient) ""
+                  else "\n\nAlso tick your own key for $sender. Without it, you won't be able to " +
+                      "read the emails in that account's Sent folder.")
+        },
         supportingContent = {
           Column {
             Text(
@@ -1780,19 +1813,9 @@ private fun ColumnScope.PgpRows(
                     ?: "Not chosen",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val sender = email.senderAddress()
-            val senderIsRecipient =
-                sender.isBlank() || email.recipients.any { it.equals(sender, ignoreCase = true) }
-            SupportingText(
-                hint =
-                    "Only these keys can read the SMS: " +
-                        (if (email.recipients.size > 1) "one per recipient" else "the recipient's") +
-                        if (senderIsRecipient) "." else ", plus yours for the Sent folder.",
-                errors =
-                    if (email.pgpKeyIds.isEmpty())
-                        listOf("Choose a key, or the SMS won't be sent.")
-                    else keyWarnings,
-            )
+            ErrorLines(
+                if (email.pgpKeyIds.isEmpty()) listOf("Choose a key, or the SMS won't be sent.")
+                else keyWarnings)
           }
         },
         trailingContent = { Chevron() },
@@ -1801,7 +1824,13 @@ private fun ColumnScope.PgpRows(
     ListItem(
         modifier = Modifier.clickable { attempt(OpenPgpStep.SIGNER) },
         colors = transparentListItem(),
-        headlineContent = { Text("Signing key") },
+        headlineContent = {
+          InfoTitle(
+              "Signing key",
+              "Your private key. Each email will be signed with it, so recipients can check " +
+                  "that the SMS came from you and wasn't changed on the way. A key for " +
+                  "${email.senderAddress().ifBlank { "the Send from address" }} is best.")
+        },
         supportingContent = {
           Column {
             Text(
@@ -1815,13 +1844,10 @@ private fun ColumnScope.PgpRows(
                 } ?: "Not chosen",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            SupportingText(
-                hint = "Your private key, to prove the SMS came from you.",
-                errors =
-                    if (email.pgpSignKeyId == 0L)
-                        listOf("Choose your private key, or the SMS won't be sent.")
-                    else emptyList(),
-            )
+            ErrorLines(
+                if (email.pgpSignKeyId == 0L)
+                    listOf("Choose your private key, or the SMS won't be sent.")
+                else emptyList())
           }
         },
         trailingContent = { Chevron() },
@@ -1939,29 +1965,34 @@ private fun JourneyScaffold(
 }
 
 @Composable
-private fun PageHeading(title: String, text: String) {
-  Text(
-      title,
-      style = MaterialTheme.typography.headlineMedium,
-      modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-  )
-  Text(
-      text,
-      style = MaterialTheme.typography.bodyLarge,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-  )
+private fun PageHeading(title: String, info: String) {
+  Box(Modifier.padding(start = 4.dp, top = 8.dp)) {
+    InfoTitle(title, info, style = MaterialTheme.typography.headlineMedium)
+  }
 }
 
 @Composable
-internal fun SectionHeader(text: String) {
-  Text(
-      text = text,
-      style = MaterialTheme.typography.labelLarge,
-      fontWeight = FontWeight.SemiBold,
-      color = MaterialTheme.colorScheme.primary,
-      modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp),
-  )
+internal fun SectionHeader(text: String, info: String? = null) {
+  if (info == null) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp),
+    )
+  } else {
+    // The info button is taller than the text, so less padding keeps the same spacing.
+    Box(Modifier.padding(start = 4.dp, top = 14.dp)) {
+      InfoTitle(
+          text,
+          info,
+          style = MaterialTheme.typography.labelLarge,
+          color = MaterialTheme.colorScheme.primary,
+          fontWeight = FontWeight.SemiBold,
+      )
+    }
+  }
 }
 
 @Composable

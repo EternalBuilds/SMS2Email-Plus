@@ -555,7 +555,7 @@ private fun RuleEditor(
       ) {
         ConditionCard(
             title = "Sender",
-            hint = "Spaces, dashes and country codes like +91 are ignored.",
+            hint = "Matches the sender's number or name. Spaces, dashes and country codes like +91 are ignored.",
             condition = sender,
             pending = senderPending,
             onPendingChange = { senderPending = it },
@@ -563,7 +563,7 @@ private fun RuleEditor(
         )
         ConditionCard(
             title = "Message",
-            hint = "Upper and lower case and extra spaces are ignored.",
+            hint = "Matches the text of the message. Upper and lower case and extra spaces are ignored.",
             condition = body,
             pending = bodyPending,
             onPendingChange = { bodyPending = it },
@@ -573,7 +573,7 @@ private fun RuleEditor(
           CardTitleRow(
               title = "SIM",
               on = sims != null,
-              hint = "Arrived on one of the SIMs ticked below.",
+              hint = "Matches messages that arrived on one of the ticked SIMs.",
               onToggle = { on -> sims = if (on) emptyList() else null },
           )
           sims?.let { selected ->
@@ -632,16 +632,12 @@ private fun RuleEditor(
   }
 }
 
-/** A card's title with its switch; the hint shows only while the switch is on. */
+/** A card's title with its info button and switch. */
 @Composable
 private fun CardTitleRow(title: String, on: Boolean, hint: String, onToggle: (Boolean) -> Unit) {
   ListItem(
       colors = transparentListItem(),
-      headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
-      supportingContent =
-          if (on) {
-            { Text(hint, style = MaterialTheme.typography.bodySmall) }
-          } else null,
+      headlineContent = { InfoTitle(title, hint, style = MaterialTheme.typography.titleMedium) },
       trailingContent = { Switch(checked = on, onCheckedChange = onToggle) },
   )
 }
