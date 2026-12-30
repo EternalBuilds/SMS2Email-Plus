@@ -1785,18 +1785,12 @@ private fun ColumnScope.PgpRows(
                     else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             val sender = email.senderAddress()
+            val senderIsRecipient =
+                sender.isBlank() || email.recipients.any { it.equals(sender, ignoreCase = true) }
             KeyHint(
-                (if (email.recipients.size > 1)
-                    "A public key for each of the ${email.recipients.size} recipients, so only " +
-                        "they can read the SMS."
-                else
-                    "Public key of ${email.emailTo.ifBlank { "the recipient" }}, so only they can " +
-                        "read the SMS.") +
-                    if (sender.isNotBlank() &&
-                        email.recipients.none { it.equals(sender, ignoreCase = true) })
-                        " Also your own key for $sender, so you can read " +
-                        "the emails in its Sent folder."
-                    else "")
+                "Only these keys can read the SMS: " +
+                    (if (email.recipients.size > 1) "one per recipient" else "the recipient's") +
+                    if (senderIsRecipient) "." else ", plus yours for the Sent folder.")
             for (warning in keyWarnings) {
               Text(
                   warning,
@@ -1823,8 +1817,9 @@ private fun ColumnScope.PgpRows(
                     else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             KeyHint(
-                "Your private key, ideally for ${email.senderAddress().ifBlank { "the sender" }}" +
-                    ", so the recipient knows the SMS came from you.")
+                "Your private key" +
+                    email.senderAddress().takeIf { it.isNotBlank() }?.let { " for $it" }.orEmpty() +
+                    ", to prove the SMS came from you.")
           }
         },
         trailingContent = { Chevron() },
@@ -2363,12 +2358,11 @@ private fun rememberKeyWarnings(
       val names = gaps.recipients.joinToString(", ")
       add(
           "$names won't be able to read the SMS. Tap to tick " +
-              (if (gaps.recipients.size == 1) "their key." else "a key for each of them."))
+              (if (gaps.recipients.size == 1) "their key." else "their keys."))
     }
     gaps.sender?.let {
       add(
-          "You won't be able to read these emails in the Sent folder of $it. Tap to tick your " +
-              "own key for it too.")
+          "You won't be able to read these in the Sent folder of $it. Tap to tick your key.")
     }
   }
 }
