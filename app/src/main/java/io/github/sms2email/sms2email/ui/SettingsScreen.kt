@@ -122,7 +122,9 @@ import io.github.sms2email.sms2email.preferences.withSenderOf
 import io.github.sms2email.sms2email.send.OpenPgpProvider
 import io.github.sms2email.sms2email.send.OpenPgpResult
 import io.github.sms2email.sms2email.send.SmsEvent
+import io.github.sms2email.sms2email.send.findKeyUserIds
 import io.github.sms2email.sms2email.send.findKeysFor
+import io.github.sms2email.sms2email.send.keyEmails
 import io.github.sms2email.sms2email.send.findOpenPgpProviders
 import io.github.sms2email.sms2email.send.findPgpKeyGaps
 import io.github.sms2email.sms2email.send.formatKeyId
@@ -1022,11 +1024,7 @@ private fun NewAccountForm(
         )
         EncryptionMenu(value = encryption, onSelect = onEncryption)
         if (encryption == SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE) {
-          Text(
-              "Without encryption your password and messages travel unprotected.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.error,
-          )
+          ErrorText("Without encryption your password and messages will travel unprotected.")
         }
         OutlinedTextField(
             value = username,
@@ -1747,6 +1745,11 @@ private fun ColumnScope.PgpRows(
 
   val appLabel = providers.firstOrNull { it.packageName == email.pgpProvider }?.label
   val keyWarnings = rememberKeyWarnings(context, email, installed = appLabel != null)
+  val keyLabels = rememberKeyLabels(context, email, installed = appLabel != null)
+  // Keys as their email addresses, or as IDs while the PGP app hasn't said which emails they have.
+  fun keyNames(keyIds: List<Long>) =
+      keyIds.flatMap { keyLabels[it] ?: listOf(formatKeyId(it)) }.distinctBy { it.lowercase() }
+          .joinToString()
   ListItem(
       modifier =
           Modifier.clickable {
@@ -1756,16 +1759,11 @@ private fun ColumnScope.PgpRows(
       colors = transparentListItem(),
       headlineContent = { Text("PGP app") },
       supportingContent = {
-        Text(
-            when {
-              email.pgpProvider.isBlank() -> "Choose an app"
-              appLabel == null -> "Not installed any more"
-              else -> appLabel
-            },
-            color =
-                if (appLabel == null) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        when {
+          email.pgpProvider.isBlank() -> ErrorText("Choose an app")
+          appLabel == null -> ErrorText("Not installed any more")
+          else -> Text(appLabel)
+        }
       },
       trailingContent = { Chevron() },
   )
@@ -1778,27 +1776,23 @@ private fun ColumnScope.PgpRows(
         supportingContent = {
           Column {
             Text(
-                email.pgpKeyIds.takeIf { it.isNotEmpty() }?.joinToString { formatKeyId(it) }
+                email.pgpKeyIds.takeIf { it.isNotEmpty() }?.let { keyNames(it) }
                     ?: "Not chosen",
-                color =
-                    if (email.pgpKeyIds.isEmpty()) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             val sender = email.senderAddress()
             val senderIsRecipient =
                 sender.isBlank() || email.recipients.any { it.equals(sender, ignoreCase = true) }
-            KeyHint(
-                "Only these keys can read the SMS: " +
-                    (if (email.recipients.size > 1) "one per recipient" else "the recipient's") +
-                    if (senderIsRecipient) "." else ", plus yours for the Sent folder.")
-            for (warning in keyWarnings) {
-              Text(
-                  warning,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.error,
-                  modifier = Modifier.padding(top = 4.dp),
-              )
-            }
+            SupportingText(
+                hint =
+                    "Only these keys can read the SMS: " +
+                        (if (email.recipients.size > 1) "one per recipient" else "the recipient's") +
+                        if (senderIsRecipient) "." else ", plus yours for the Sent folder.",
+                errors =
+                    if (email.pgpKeyIds.isEmpty())
+                        listOf("Choose a key, or the SMS won't be sent.")
+                    else keyWarnings,
+            )
           }
         },
         trailingContent = { Chevron() },
@@ -1811,15 +1805,23 @@ private fun ColumnScope.PgpRows(
         supportingContent = {
           Column {
             Text(
-                email.pgpSignKeyId.takeIf { it != 0L }?.let { formatKeyId(it) } ?: "Not chosen",
-                color =
-                    if (email.pgpSignKeyId == 0L) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                email.pgpSignKeyId.takeIf { it != 0L }?.let { id ->
+                  // The signing key signs as Send from, so that is the email to show.
+                  keyLabels[id]
+                      ?.let { e ->
+                        e.filter { it.equals(email.senderAddress(), ignoreCase = true) }.ifEmpty { e }
+                      }
+                      ?.joinToString() ?: formatKeyId(id)
+                } ?: "Not chosen",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            KeyHint(
-                "Your private key" +
-                    email.senderAddress().takeIf { it.isNotBlank() }?.let { " for $it" }.orEmpty() +
-                    ", to prove the SMS came from you.")
+            SupportingText(
+                hint = "Your private key, to prove the SMS came from you.",
+                errors =
+                    if (email.pgpSignKeyId == 0L)
+                        listOf("Choose your private key, or the SMS won't be sent.")
+                    else emptyList(),
+            )
           }
         },
         trailingContent = { Chevron() },
@@ -1862,16 +1864,6 @@ private fun ColumnScope.PgpRows(
   }
 }
 
-@Composable
-private fun KeyHint(text: String) {
-  // A quiet hint: smaller and lighter than the key it explains.
-  Text(
-      text,
-      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-      color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-      modifier = Modifier.padding(top = 4.dp),
-  )
-}
 
 // ---------------------------------------------------------------------------------------------
 // Building blocks
@@ -2365,4 +2357,37 @@ private fun rememberKeyWarnings(
           "You won't be able to read these in the Sent folder of $it. Tap to tick your key.")
     }
   }
+}
+
+/**
+ * The emails of each chosen key (recipient and signing) that belong to this forward, for showing
+ * instead of its ID.
+ * Asked again each time the screen comes back, for example after a key was edited.
+ */
+@Composable
+private fun rememberKeyLabels(
+    context: Context,
+    email: EmailPreference,
+    installed: Boolean,
+): Map<Long, List<String>> {
+  var resumes by remember { mutableIntStateOf(0) }
+  LifecycleResumeEffect(Unit) {
+    resumes++
+    onPauseOrDispose {}
+  }
+  val keys = (email.pgpKeyIds + email.pgpSignKeyId).filter { it != 0L }
+  val labels by
+      produceState(emptyMap<Long, List<String>>(), email.pgpProvider, keys, installed, resumes) {
+        if (!installed || keys.isEmpty()) {
+          value = emptyMap()
+          return@produceState
+        }
+        val preferred = keyAddresses(email)
+        value =
+            runCatching { findKeyUserIds(context, email.pgpProvider, keys) }
+                .getOrDefault(emptyMap())
+                .mapValues { (_, userIds) -> keyEmails(userIds, preferred) }
+                .filterValues { it.isNotEmpty() }
+      }
+  return labels
 }

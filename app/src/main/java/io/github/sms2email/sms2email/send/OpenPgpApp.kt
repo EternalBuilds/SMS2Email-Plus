@@ -107,6 +107,33 @@ private fun keyIds(result: Intent): List<Long> =
         ?: throw OpenPgpException("No recipient key was selected.")
 
 /**
+ * Asks [provider], without showing anything, for the User IDs of each of [keyIds], such as
+ * "Family <family@outlook.com>". A key it can't hand back maps to an empty list.
+ */
+suspend fun findKeyUserIds(
+    context: Context,
+    provider: String,
+    keyIds: List<Long>,
+): Map<Long, List<String>> =
+    withOpenPgpApp(context, provider) { api ->
+      keyIds.distinct().associateWith { keyId ->
+        val output = ByteArrayOutputStream()
+        val result =
+            api.executeApi(
+                Intent().setAction(OpenPgpApi.ACTION_GET_KEY).putExtra(OpenPgpApi.EXTRA_KEY_ID, keyId),
+                null as InputStream?,
+                output,
+            )
+        if (result.getIntExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR) ==
+            OpenPgpApi.RESULT_CODE_SUCCESS) {
+          keyUserIds(output.toByteArray())
+        } else {
+          emptyList()
+        }
+      }
+    }
+
+/**
  * Looks up, without showing anything, the key [provider] has for each of [addresses]. An address
  * maps to null when the PGP app has no single key for it, or would need the user to decide.
  */

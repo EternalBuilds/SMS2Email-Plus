@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -272,11 +273,9 @@ internal fun AutoBackupSetup(
               colors = transparentListItem(),
               headlineContent = { Text(if (folder.isBlank()) "Choose a folder" else folderLabel(folder)) },
               supportingContent = {
-                Text(
-                    if (tried && folderError != null) folderError else "Where the backup files will be saved",
-                    color =
-                        if (tried && folderError != null) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                SupportingText(
+                    hint = "Where the backup files will be saved",
+                    errors = listOfNotNull(folderError.takeIf { tried }),
                 )
               },
               trailingContent = { Chevron() },
@@ -360,12 +359,12 @@ internal fun AutoBackupSetup(
               Spacer(Modifier.size(12.dp))
               Text(if (keep == 1) "backup" else "backups")
             }
-            Text(
-                keepError ?: "Older automatic backups in the folder will be deleted. Other files won't be touched.",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (keepError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp),
-            )
+            Box(Modifier.padding(top = 6.dp)) {
+              SupportingText(
+                  hint = "Older automatic backups in the folder will be deleted. Other files won't be touched.",
+                  errors = listOfNotNull(keepError),
+              )
+            }
           }
         }
       }

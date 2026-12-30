@@ -277,12 +277,8 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
           headlineContent = { Text("Automatic backup") },
           supportingContent = {
             val last = lastBackupText(backup)
-            Text(
-                last?.first ?: if (backup.enabled) "No backup yet" else "Off",
-                color =
-                    if (last?.second == true) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            val text = last?.first ?: if (backup.enabled) "No backup yet" else "Off"
+            if (last?.second == true) ErrorText(text) else Text(text)
           },
           trailingContent = {
             // Turning it on opens the setup page; it is only switched on once everything is set.
@@ -468,7 +464,7 @@ private fun SettingRow(title: String, value: String, warn: Boolean = false, onCl
       colors = transparentListItem(),
       headlineContent = { Text(title) },
       supportingContent = {
-        Text(value, color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        if (warn) ErrorText(value) else Text(value)
       },
       trailingContent = { Chevron() },
   )
@@ -663,11 +659,7 @@ private fun ChoiceLine(title: String, text: String, selected: Boolean, warn: Boo
       colors = transparentListItem(),
       headlineContent = { Text(title) },
       supportingContent = {
-        Text(
-            text,
-            color =
-                if (warn && selected) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant)
+        if (warn && selected) ErrorText(text) else Text(text)
       },
       trailingContent = { RadioButton(selected = selected, onClick = null) },
   )
