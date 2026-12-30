@@ -73,7 +73,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -120,7 +122,9 @@ import io.github.sms2email.sms2email.preferences.withSenderOf
 import io.github.sms2email.sms2email.send.OpenPgpProvider
 import io.github.sms2email.sms2email.send.OpenPgpResult
 import io.github.sms2email.sms2email.send.SmsEvent
+import io.github.sms2email.sms2email.send.findKeysFor
 import io.github.sms2email.sms2email.send.findOpenPgpProviders
+import io.github.sms2email.sms2email.send.findPgpKeyGaps
 import io.github.sms2email.sms2email.send.formatKeyId
 import io.github.sms2email.sms2email.send.secretMimeEntity
 import io.github.sms2email.sms2email.send.selectRecipientKeys
@@ -1669,7 +1673,8 @@ private fun ColumnScope.PgpRows(
               OpenPgpStep.RECIPIENT ->
                   handle(
                       step,
-                      selectRecipientKeys(context, provider, target.recipients, previous),
+                      selectRecipientKeys(
+                          context, provider, keyAddresses(target), previous),
                   ) { ids ->
                     onUpdate { it.copy(pgpKeyIds = ids) }
                   }
@@ -1741,6 +1746,7 @@ private fun ColumnScope.PgpRows(
   }
 
   val appLabel = providers.firstOrNull { it.packageName == email.pgpProvider }?.label
+  val keyWarnings = rememberKeyWarnings(context, email, installed = appLabel != null)
   ListItem(
       modifier =
           Modifier.clickable {
@@ -1778,20 +1784,22 @@ private fun ColumnScope.PgpRows(
                     if (email.pgpKeyIds.isEmpty()) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val sender = email.senderAddress()
             KeyHint(
-                if (email.recipients.size > 1)
+                (if (email.recipients.size > 1)
                     "A public key for each of the ${email.recipients.size} recipients, so only " +
                         "they can read the SMS."
                 else
                     "Public key of ${email.emailTo.ifBlank { "the recipient" }}, so only they can " +
-                        "read the SMS.")
-            // Fewer keys than recipients: someone gets an email they cannot decrypt.
-            val keys = email.pgpKeyIds.size
-            val people = email.recipients.size
-            if (keys in 1 until people) {
+                        "read the SMS.") +
+                    if (sender.isNotBlank() &&
+                        email.recipients.none { it.equals(sender, ignoreCase = true) })
+                        " Also your own key for $sender, so you can read " +
+                        "the emails in its Sent folder."
+                    else "")
+            for (warning in keyWarnings) {
               Text(
-                  "$people recipients but ${if (keys == 1) "only 1 key" else "only $keys keys"}. " +
-                      "Tap to add a key for each recipient, or some can't read the SMS.",
+                  warning,
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.error,
                   modifier = Modifier.padding(top = 4.dp),
@@ -2304,3 +2312,63 @@ private fun SmtpEncryptionMode.label(): String =
       SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE -> "None"
       else -> "STARTTLS"
     }
+
+/** The addresses whose keys a forward's emails are encrypted to: its recipients and Send from. */
+private fun keyAddresses(email: EmailPreference): List<String> =
+    (email.recipients + email.senderAddress())
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase() }
+
+/**
+ * Warnings for the Recipient key row: who won't be able to read the emails with the chosen keys.
+ * The PGP app is asked again each time the screen comes back, for example after importing a key.
+ */
+@Composable
+private fun rememberKeyWarnings(
+    context: Context,
+    email: EmailPreference,
+    installed: Boolean,
+): List<String> {
+  var resumes by remember { mutableIntStateOf(0) }
+  LifecycleResumeEffect(Unit) {
+    resumes++
+    onPauseOrDispose {}
+  }
+  val sender = email.senderAddress()
+  val found by
+      produceState<Map<String, Long?>?>(
+          null, email.pgpProvider, email.recipients, sender, installed, resumes) {
+            value =
+                if (!installed || email.pgpKeyIds.isEmpty()) null
+                else
+                    runCatching { findKeysFor(context, email.pgpProvider, keyAddresses(email)) }
+                        .getOrNull()
+          }
+  val known = found
+  if (email.pgpKeyIds.isEmpty()) return emptyList()
+  if (known == null) {
+    // The PGP app couldn't be asked: fall back to counting keys.
+    val keys = email.pgpKeyIds.size
+    val people = email.recipients.size
+    return if (keys < people)
+        listOf(
+            "$people recipients but ${if (keys == 1) "only 1 key" else "only $keys keys"}. " +
+                "Some of them won't be able to read the SMS.")
+    else emptyList()
+  }
+  val gaps = findPgpKeyGaps(email.recipients, sender, email.pgpKeyIds, known)
+  return buildList {
+    if (gaps.recipients.isNotEmpty()) {
+      val names = gaps.recipients.joinToString(", ")
+      add(
+          "$names won't be able to read the SMS. Tap to tick " +
+              (if (gaps.recipients.size == 1) "their key." else "a key for each of them."))
+    }
+    gaps.sender?.let {
+      add(
+          "You won't be able to read these emails in the Sent folder of $it. Tap to tick your " +
+              "own key for it too.")
+    }
+  }
+}

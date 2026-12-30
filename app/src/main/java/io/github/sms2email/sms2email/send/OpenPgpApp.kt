@@ -65,30 +65,73 @@ sealed interface OpenPgpResult<out T> {
 fun formatKeyId(keyId: Long) = "0x%016X".format(keyId)
 
 /**
- * Asks [provider] for the recipients' keys. [recipients] are the forward's addresses: the PGP app
- * looks up a key for each of them and ticks it, so the user only picks the ones it cannot find.
- * Pass a launched screen's result as [previous].
+ * Shown by the PGP app in its "No keys were found for these email addresses:" list. The OpenPGP
+ * API only opens the key list when an address has no key; when every address has one, it returns
+ * the keys without showing anything. Adding this entry makes it open the list, with the found keys
+ * ticked, so the user always sees and confirms them.
+ */
+private const val SHOW_KEY_LIST_ENTRY = "None. Check the ticked keys, then tap OK."
+
+/**
+ * Asks [provider] for the recipients' keys. [addresses] are the forward's recipients and its Send
+ * from address: the PGP app opens its key list with the key of each address ticked, and names the
+ * addresses it has no key for. Pass a launched screen's result as [previous].
  */
 suspend fun selectRecipientKeys(
     context: Context,
     provider: String,
-    recipients: List<String> = emptyList(),
+    addresses: List<String> = emptyList(),
     previous: Intent? = null,
-): OpenPgpResult<List<Long>> =
-    call(
-        context,
-        provider,
-        (previous
-                ?: Intent().apply {
-                  if (recipients.isNotEmpty()) {
-                    putExtra(OpenPgpApi.EXTRA_USER_IDS, recipients.toTypedArray())
-                  }
-                })
-            .setAction(OpenPgpApi.ACTION_GET_KEY_IDS),
-        null,
-    ) { result ->
-      result.getLongArrayExtra(OpenPgpApi.RESULT_KEY_IDS)?.toList()?.takeIf { it.isNotEmpty() }
-          ?: throw OpenPgpException("No recipient key was selected.")
+): OpenPgpResult<List<Long>> {
+  fun request(entries: List<String>) =
+      (previous
+              ?: Intent().apply {
+                if (entries.isNotEmpty()) putExtra(OpenPgpApi.EXTRA_USER_IDS, entries.toTypedArray())
+              })
+          .setAction(OpenPgpApi.ACTION_GET_KEY_IDS)
+  val first = call(context, provider, request(addresses), null, onSuccess = ::keyIds)
+  // Every address has a key, so the PGP app returned them without opening its list.
+  if (previous == null && addresses.isNotEmpty() && first is OpenPgpResult.Done) {
+    val shown =
+        runCatching {
+              call(context, provider, request(addresses + SHOW_KEY_LIST_ENTRY), null, onSuccess = ::keyIds)
+            }
+            .getOrNull()
+    if (shown is OpenPgpResult.NeedsUser) return shown
+  }
+  return first
+}
+
+private fun keyIds(result: Intent): List<Long> =
+    result.getLongArrayExtra(OpenPgpApi.RESULT_KEY_IDS)?.toList()?.takeIf { it.isNotEmpty() }
+        ?: throw OpenPgpException("No recipient key was selected.")
+
+/**
+ * Looks up, without showing anything, the key [provider] has for each of [addresses]. An address
+ * maps to null when the PGP app has no single key for it, or would need the user to decide.
+ */
+suspend fun findKeysFor(
+    context: Context,
+    provider: String,
+    addresses: List<String>,
+): Map<String, Long?> =
+    withOpenPgpApp(context, provider) { api ->
+      addresses.associateWith { address ->
+        val result =
+            api.executeApi(
+                Intent()
+                    .setAction(OpenPgpApi.ACTION_GET_KEY_IDS)
+                    .putExtra(OpenPgpApi.EXTRA_USER_IDS, arrayOf(address)),
+                null as InputStream?,
+                null,
+            )
+        if (result.getIntExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR) ==
+            OpenPgpApi.RESULT_CODE_SUCCESS) {
+          result.getLongArrayExtra(OpenPgpApi.RESULT_KEY_IDS)?.singleOrNull()
+        } else {
+          null
+        }
+      }
     }
 
 /** Asks [provider] which of this phone's secret keys signs. Pass a screen's result as [previous]. */
