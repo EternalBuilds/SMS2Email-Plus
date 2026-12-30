@@ -1,6 +1,9 @@
 package io.github.sms2email.sms2email.ui
 
 import androidx.compose.runtime.setValue
+import io.github.sms2email.sms2email.ui.state.pgpKeys
+import io.github.sms2email.sms2email.ui.state.keyAddresses
+import io.github.sms2email.sms2email.ui.state.PgpKeysViewModel
 import io.github.sms2email.sms2email.ui.state.settings
 import io.github.sms2email.sms2email.ui.state.SenderViewModel
 import io.github.sms2email.sms2email.ui.state.ForwardViewModel
@@ -89,9 +92,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -127,11 +128,7 @@ import io.github.sms2email.sms2email.preferences.withSenderOf
 import io.github.sms2email.sms2email.send.OpenPgpProvider
 import io.github.sms2email.sms2email.send.OpenPgpResult
 import io.github.sms2email.sms2email.send.SmsEvent
-import io.github.sms2email.sms2email.send.findKeyUserIds
-import io.github.sms2email.sms2email.send.findKeysFor
-import io.github.sms2email.sms2email.send.keyEmails
 import io.github.sms2email.sms2email.send.findOpenPgpProviders
-import io.github.sms2email.sms2email.send.findPgpKeyGaps
 import io.github.sms2email.sms2email.send.formatKeyId
 import io.github.sms2email.sms2email.send.secretMimeEntity
 import io.github.sms2email.sms2email.send.selectRecipientKeys
@@ -201,7 +198,10 @@ fun SettingsScreen(
                     onOpenForward = { backStack.add(ForwardKey(it)) },
                     onOpenSender = { backStack.add(SenderKey(it)) },
                     onOpenSettings = { backStack.add(SettingsKey) },
-                    onFixBackup = { backStack.add(BackupKey(openSetup = true)) },
+                    onFixBackup = {
+                      backStack.add(BackupKey)
+                      backStack.add(BackupSetupKey)
+                    },
                 )
               }
               entry<AddForwardKey> {
@@ -226,9 +226,12 @@ fun SettingsScreen(
               }
               entry<SenderKey> { key -> SenderPage(senderKey = key.key, onBack = ::pop) }
               entry<SettingsKey> {
-                SettingsPage(onOpenBackup = { backStack.add(BackupKey()) }, onBack = ::pop)
+                SettingsPage(onOpenBackup = { backStack.add(BackupKey) }, onBack = ::pop)
               }
-              entry<BackupKey> { key -> BackupPage(openSetup = key.openSetup, onBack = ::pop) }
+              entry<BackupKey> {
+                BackupPage(onOpenSetup = { backStack.add(BackupSetupKey) }, onBack = ::pop)
+              }
+              entry<BackupSetupKey> { BackupSetupPage(onClose = ::pop) }
             },
     )
   }
@@ -1689,8 +1692,16 @@ private fun ColumnScope.PgpRows(
   }
 
   val appLabel = providers.firstOrNull { it.packageName == email.pgpProvider }?.label
-  val keyWarnings = rememberKeyWarnings(context, email, installed = appLabel != null)
-  val keyLabels = rememberKeyLabels(context, email, installed = appLabel != null)
+  val keys: PgpKeysViewModel = viewModel { PgpKeysViewModel(pgpKeys) }
+  LaunchedEffect(email, appLabel) { keys.show(email, pgpAppInstalled = appLabel != null) }
+  // The PGP app is asked again each time the screen comes back, for example after a key import.
+  LifecycleResumeEffect(Unit) {
+    keys.refresh()
+    onPauseOrDispose {}
+  }
+  val keyState by keys.state.collectAsStateWithLifecycle()
+  val keyWarnings = keyState.warnings
+  val keyLabels = keyState.labels
   // Keys as their email addresses, or as IDs while the PGP app hasn't said which emails they have.
   fun keyNames(keyIds: List<Long>) =
       keyIds.flatMap { keyLabels[it] ?: listOf(formatKeyId(it)) }.distinctBy { it.lowercase() }
@@ -2242,95 +2253,3 @@ private fun SmtpEncryptionMode.label(): String =
       SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE -> "None"
       else -> "STARTTLS"
     }
-
-/** The addresses whose keys a forward's emails are encrypted to: its recipients and Send from. */
-private fun keyAddresses(email: EmailPreference): List<String> =
-    (email.recipients + email.senderAddress())
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .distinctBy { it.lowercase() }
-
-/**
- * Warnings for the Recipient key row: who won't be able to read the emails with the chosen keys.
- * The PGP app is asked again each time the screen comes back, for example after importing a key.
- */
-@Composable
-private fun rememberKeyWarnings(
-    context: Context,
-    email: EmailPreference,
-    installed: Boolean,
-): List<String> {
-  var resumes by remember { mutableIntStateOf(0) }
-  LifecycleResumeEffect(Unit) {
-    resumes++
-    onPauseOrDispose {}
-  }
-  val sender = email.senderAddress()
-  val found by
-      produceState<Map<String, Long?>?>(
-          null, email.pgpProvider, email.recipients, sender, installed, resumes) {
-            value =
-                if (!installed || email.pgpKeyIds.isEmpty()) null
-                else
-                    runCatching { findKeysFor(context, email.pgpProvider, keyAddresses(email)) }
-                        .getOrNull()
-          }
-  val known = found
-  if (email.pgpKeyIds.isEmpty()) return emptyList()
-  if (known == null) {
-    // The PGP app couldn't be asked: fall back to counting keys.
-    val keys = email.pgpKeyIds.size
-    val people = email.recipients.size
-    return if (keys < people)
-        listOf(
-            "$people recipients but ${if (keys == 1) "only 1 key" else "only $keys keys"}. " +
-                "Some of them won't be able to read the SMS.")
-    else emptyList()
-  }
-  val gaps = findPgpKeyGaps(email.recipients, sender, email.pgpKeyIds, known)
-  return buildList {
-    if (gaps.recipients.isNotEmpty()) {
-      val names = gaps.recipients.joinToString(", ")
-      add(
-          "$names won't be able to read the SMS. Tap to tick " +
-              (if (gaps.recipients.size == 1) "their key." else "their keys."))
-    }
-    gaps.sender?.let {
-      add(
-          "You won't be able to read these in the Sent folder of $it. Tap to tick your key.")
-    }
-  }
-}
-
-/**
- * The emails of each chosen key (recipient and signing) that belong to this forward, for showing
- * instead of its ID.
- * Asked again each time the screen comes back, for example after a key was edited.
- */
-@Composable
-private fun rememberKeyLabels(
-    context: Context,
-    email: EmailPreference,
-    installed: Boolean,
-): Map<Long, List<String>> {
-  var resumes by remember { mutableIntStateOf(0) }
-  LifecycleResumeEffect(Unit) {
-    resumes++
-    onPauseOrDispose {}
-  }
-  val keys = (email.pgpKeyIds + email.pgpSignKeyId).filter { it != 0L }
-  val labels by
-      produceState(emptyMap<Long, List<String>>(), email.pgpProvider, keys, installed, resumes) {
-        if (!installed || keys.isEmpty()) {
-          value = emptyMap()
-          return@produceState
-        }
-        val preferred = keyAddresses(email)
-        value =
-            runCatching { findKeyUserIds(context, email.pgpProvider, keys) }
-                .getOrDefault(emptyMap())
-                .mapValues { (_, userIds) -> keyEmails(userIds, preferred) }
-                .filterValues { it.isNotEmpty() }
-      }
-  return labels
-}

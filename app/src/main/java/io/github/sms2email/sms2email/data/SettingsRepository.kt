@@ -39,61 +39,101 @@ import kotlinx.coroutines.withContext
 /**
  * The app's settings: forwards, their accounts and the automatic backup. The single place the UI
  * reads and changes them, as Android's architecture guide recommends for the data layer. Also
- * owns the work that touches files or the network on the settings' behalf.
+ * owns the work that touches files or the network on the settings' behalf. An interface, so
+ * ViewModel tests can use a fake.
  */
-class SettingsRepository(context: Context) {
-  private val context = context.applicationContext
-
+interface SettingsRepository {
   /** Every change to the settings, as it is saved. */
-  val config: Flow<AppConfig> = configFlow(this.context)
+  val config: Flow<AppConfig>
 
   /** The SIM cards in the phone. Empty without the phone permission. */
-  fun availableSims(): List<AvailableSim> = activeSimCards(context)
+  fun availableSims(): List<AvailableSim>
 
-  suspend fun syncSims(available: List<AvailableSim>) = syncInputs(context, available)
+  suspend fun syncSims(available: List<AvailableSim>)
+
+  suspend fun addForward(forward: EmailPreference)
+
+  suspend fun updateForward(id: String, transform: (EmailPreference) -> EmailPreference)
+
+  suspend fun removeForward(id: String)
+
+  /** Changes every forward that sends from the account [senderKey]. */
+  suspend fun updateAccount(senderKey: String, transform: (EmailPreference) -> EmailPreference)
+
+  /** Sends a test SMS through [forward]. Throws when sending fails. */
+  suspend fun sendTest(forward: EmailPreference)
+
+  /** Changes the automatic backup settings and schedules the next run to match. */
+  suspend fun updateBackupSettings(transform: (BackupSettings) -> BackupSettings)
+
+  fun backUpNow()
+
+  fun canWriteFolder(uri: String): Boolean
+
+  /** The settings as backup file text, encrypted when [password] isn't empty. */
+  fun exportText(config: AppConfig, password: String, includeAppPasswords: Boolean): String
+
+  suspend fun writeFile(uri: Uri, text: String)
+
+  /** Reads and parses a backup file. Throws [BackupException] for anything that isn't one. */
+  suspend fun readFile(uri: Uri): BackupFile
+
+  /**
+   * Imports [contents]: replaces the forwards or adds them after the current ones. Returns how
+   * many forwards came in and what is left to do.
+   */
+  suspend fun import(contents: BackupContents, current: AppConfig, replace: Boolean): Pair<Int, ImportFollowUp>
+}
+
+/** The settings in the app's DataStore. */
+class DataStoreSettingsRepository(context: Context) : SettingsRepository {
+  private val context = context.applicationContext
+
+  override val config: Flow<AppConfig> = configFlow(this.context)
+
+  override fun availableSims(): List<AvailableSim> = activeSimCards(context)
+
+  override suspend fun syncSims(available: List<AvailableSim>) {
+    syncInputs(context, available)
+  }
 
   // Forwards.
 
-  suspend fun addForward(forward: EmailPreference) = addEmail(context, forward)
+  override suspend fun addForward(forward: EmailPreference) = addEmail(context, forward)
 
-  suspend fun updateForward(id: String, transform: (EmailPreference) -> EmailPreference) =
+  override suspend fun updateForward(id: String, transform: (EmailPreference) -> EmailPreference) =
       updateEmail(context, id, transform)
 
-  suspend fun removeForward(id: String) = removeEmail(context, id)
+  override suspend fun removeForward(id: String) = removeEmail(context, id)
 
-  /** Changes every forward that sends from the account [senderKey]. */
-  suspend fun updateAccount(senderKey: String, transform: (EmailPreference) -> EmailPreference) =
+  override suspend fun updateAccount(senderKey: String, transform: (EmailPreference) -> EmailPreference) =
       updateEmails(context, { it.senderKey() == senderKey }, transform)
 
-  /** Sends a test SMS through [forward]. Throws when sending fails. */
-  suspend fun sendTest(forward: EmailPreference) =
+  override suspend fun sendTest(forward: EmailPreference) =
       sendEmail(context, SmsEvent.create("[TEST]", "This is a test SMS."), forward)
 
   // Backups.
 
-  /** Changes the automatic backup settings and schedules the next run to match. */
-  suspend fun updateBackupSettings(transform: (BackupSettings) -> BackupSettings) {
+  override suspend fun updateBackupSettings(transform: (BackupSettings) -> BackupSettings) {
     updateBackup(context, transform)
     scheduleAutoBackup(context)
   }
 
-  fun backUpNow() = runAutoBackupNow(context)
+  override fun backUpNow() = runAutoBackupNow(context)
 
-  fun canWriteFolder(uri: String): Boolean = canWriteFolder(context, uri)
+  override fun canWriteFolder(uri: String): Boolean = canWriteFolder(context, uri)
 
-  /** The settings as backup file text, encrypted when [password] isn't empty. */
-  fun exportText(config: AppConfig, password: String, includeAppPasswords: Boolean): String =
+  override fun exportText(config: AppConfig, password: String, includeAppPasswords: Boolean): String =
       writeBackup(config.emails, password, includeAppPasswords, appVersion(context), config.backup)
 
-  suspend fun writeFile(uri: Uri, text: String) =
+  override suspend fun writeFile(uri: Uri, text: String) =
       withContext(Dispatchers.IO) {
         context.contentResolver.openOutputStream(uri, "wt")!!.use {
           it.write(text.toByteArray(Charsets.UTF_8))
         }
       }
 
-  /** Reads and parses a backup file. Throws [BackupException] for anything that isn't one. */
-  suspend fun readFile(uri: Uri): BackupFile =
+  override suspend fun readFile(uri: Uri): BackupFile =
       withContext(Dispatchers.IO) {
         val text =
             context.contentResolver.openInputStream(uri)!!.use { input ->
@@ -113,11 +153,7 @@ class SettingsRepository(context: Context) {
         readBackup(text)
       }
 
-  /**
-   * Imports [contents]: replaces the forwards or adds them after the current ones. Returns how
-   * many forwards came in and what is left to do.
-   */
-  suspend fun import(
+  override suspend fun import(
       contents: BackupContents,
       current: AppConfig,
       replace: Boolean,

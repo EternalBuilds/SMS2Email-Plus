@@ -1,5 +1,6 @@
 package io.github.sms2email.sms2email.ui.state
 
+import io.github.sms2email.sms2email.data.PgpKeyRepository
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -38,6 +39,10 @@ import kotlinx.coroutines.launch
 /** The repository, for a ViewModel's initializer: `viewModel { HomeViewModel(settings) }`. */
 internal val CreationExtras.settings: SettingsRepository
   get() = (this[APPLICATION_KEY] as CustomApplication).settings
+
+/** What the PGP app knows about keys, for a ViewModel's initializer. */
+internal val CreationExtras.pgpKeys: PgpKeyRepository
+  get() = (this[APPLICATION_KEY] as CustomApplication).pgpKeys
 
 private fun <T> kotlinx.coroutines.flow.Flow<T>.stateIn(vm: ViewModel, initial: T): StateFlow<T> =
     stateIn(vm.viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
@@ -197,6 +202,24 @@ class SenderViewModel(
 
   private companion object {
     const val KEY = "senderKey"
+  }
+}
+
+class BackupSetupViewModel(private val settings: SettingsRepository) : ViewModel() {
+  /** The automatic backup settings as they are now; null while loading. */
+  val backup: StateFlow<BackupSettings?> = settings.config.map { it.backup }.stateIn(this, null)
+
+  private val _saved = MutableStateFlow(false)
+  /** True once the settings are saved and backups are on, and the page can close. */
+  val saved: StateFlow<Boolean> = _saved.asStateFlow()
+
+  fun canWriteFolder(uri: String) = settings.canWriteFolder(uri)
+
+  fun enable(backup: BackupSettings) {
+    viewModelScope.launch {
+      settings.updateBackupSettings { backup.copy(enabled = true) }
+      _saved.value = true
+    }
   }
 }
 

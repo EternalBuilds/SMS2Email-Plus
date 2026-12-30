@@ -138,17 +138,15 @@ private fun lastBackupText(b: BackupSettings): Pair<String, Boolean>? {
 
 
 @Composable
-internal fun BackupPage(openSetup: Boolean = false, onBack: () -> Unit) {
+internal fun BackupPage(onOpenSetup: () -> Unit, onBack: () -> Unit) {
   val vm: BackupViewModel = viewModel { BackupViewModel(settings) }
   val config = vm.config.collectAsStateWithLifecycle().value ?: return
   val importStep by vm.importStep.collectAsStateWithLifecycle()
   val importError by vm.importError.collectAsStateWithLifecycle()
   val imported by vm.imported.collectAsStateWithLifecycle()
   ShowMessages(vm)
-  val showMessage = rememberShowMessage()
   val backup = config.backup
   var exporting by rememberSaveable { mutableStateOf(false) }
-  var settingUp by rememberSaveable { mutableStateOf(openSetup) }
 
   val saveFile =
       rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -184,7 +182,7 @@ internal fun BackupPage(openSetup: Boolean = false, onBack: () -> Unit) {
     SectionHeader("Automatic backup")
     SectionCard {
       ListItem(
-          modifier = Modifier.clickable { settingUp = true },
+          modifier = Modifier.clickable(onClick = onOpenSetup),
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.Schedule, contentDescription = null) },
           headlineContent = { Text("Automatic backup") },
@@ -198,7 +196,7 @@ internal fun BackupPage(openSetup: Boolean = false, onBack: () -> Unit) {
             Switch(
                 checked = backup.enabled,
                 onCheckedChange = { on ->
-                  if (on) settingUp = true else vm.changeBackup { it.copy(enabled = false) }
+                  if (on) onOpenSetup() else vm.changeBackup { it.copy(enabled = false) }
                 },
             )
           },
@@ -209,22 +207,10 @@ internal fun BackupPage(openSetup: Boolean = false, onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          TextButton(onClick = { settingUp = true }) { Text("Change settings") }
+          TextButton(onClick = onOpenSetup) { Text("Change settings") }
           TextButton(onClick = vm::backUpNow) { Text("Back up now") }
         }
       }
-    }
-  }
-
-  if (settingUp) {
-    AutoBackupSetup(
-        initial = backup,
-        editing = backup.enabled,
-        onDismiss = { settingUp = false },
-    ) { settings ->
-      settingUp = false
-      vm.changeBackup { settings.copy(enabled = true) }
-      showMessage("Automatic backup is on")
     }
   }
 
@@ -276,7 +262,7 @@ internal fun BackupPage(openSetup: Boolean = false, onBack: () -> Unit) {
         onDismiss = vm::importResultShown,
         onFixBackup = {
           vm.importResultShown()
-          settingUp = true
+          onOpenSetup()
         },
     )
   }

@@ -19,5 +19,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable internal data object SettingsKey : NavKey
 
-/** Backup & restore; [openSetup] opens the automatic backup setup straight away. */
-@Serializable internal data class BackupKey(val openSetup: Boolean = false) : NavKey
+@Serializable internal data object BackupKey : NavKey
+
+/** The automatic backup setup, opened from Backup & restore or from a home-page banner. */
+@Serializable internal data object BackupSetupKey : NavKey

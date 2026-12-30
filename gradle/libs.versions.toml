@@ -16,6 +16,7 @@ workRuntime = "2.12.0"
 lifecycleCompose = "2.11.1"
 navigation3 = "1.2.2"
 kotlinxSerialization = "1.13.0"
+kotlinxCoroutines = "1.9.0"
 orgJson = "20261213"
 
 [libraries]
@@ -32,6 +33,7 @@ androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = 
 androidx-datastore-proto = { module = "androidx.datastore:datastore", version.ref = "datastoreProto" }
 protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobufJavaLite" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 # Android's own org.json only works on a device; JVM unit tests use the real library.
 org-json = { module = "org.json:json", version.ref = "orgJson" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycleCompose" }
