@@ -1,15 +1,13 @@
 package io.github.sms2email.sms2email.ui
 
-import android.content.Context
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,67 +23,41 @@ import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import io.github.sms2email.sms2email.preferences.senderAddress
-import io.github.sms2email.sms2email.backup.canWriteFolder
 import io.github.sms2email.sms2email.backup.ImportFollowUp
 import androidx.compose.material.icons.outlined.Info
 import io.github.sms2email.sms2email.AboutActivity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.sms2email.sms2email.ui.state.BackupViewModel
+import io.github.sms2email.sms2email.ui.state.ImportStep
+import io.github.sms2email.sms2email.ui.state.settings
 import io.github.sms2email.sms2email.backup.BackupContents
-import io.github.sms2email.sms2email.backup.BackupException
-import io.github.sms2email.sms2email.backup.BackupFile
 import io.github.sms2email.sms2email.backup.MIN_BACKUP_PASSWORD_LENGTH
-import io.github.sms2email.sms2email.backup.appVersion
 import io.github.sms2email.sms2email.backup.backupFileName
-import io.github.sms2email.sms2email.backup.dayName
-import io.github.sms2email.sms2email.backup.decryptBackup
-import io.github.sms2email.sms2email.backup.folderLabel
-import io.github.sms2email.sms2email.backup.prepareImport
-import io.github.sms2email.sms2email.backup.readBackup
-import io.github.sms2email.sms2email.backup.runAutoBackupNow
-import io.github.sms2email.sms2email.backup.scheduleAutoBackup
-import io.github.sms2email.sms2email.backup.scheduleSummary
-import io.github.sms2email.sms2email.backup.writeBackup
-import io.github.sms2email.sms2email.preferences.AppConfig
-import io.github.sms2email.sms2email.preferences.BackupFrequency
 import io.github.sms2email.sms2email.preferences.BackupSettings
-import io.github.sms2email.sms2email.preferences.addEmails
-import io.github.sms2email.sms2email.preferences.replaceEmails
-import io.github.sms2email.sms2email.preferences.updateBackup
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 // ---------------------------------------------------------------------------------------------
 // Settings, and Backup & restore: export now, import from a file, and automatic backups.
@@ -164,86 +136,27 @@ private fun lastBackupText(b: BackupSettings): Pair<String, Boolean>? {
   else "Last backup $time · Failed: ${b.lastMessage}" to true
 }
 
-private sealed interface ImportStep {
-  data class NeedsPassword(val file: BackupFile.Encrypted, val error: String? = null) : ImportStep
-
-  data class Preview(val contents: BackupContents) : ImportStep
-}
 
 @Composable
-internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean = false, onBack: () -> Unit) {
+internal fun BackupPage(openSetup: Boolean = false, onBack: () -> Unit) {
+  val vm: BackupViewModel = viewModel { BackupViewModel(settings) }
+  val config = vm.config.collectAsStateWithLifecycle().value ?: return
+  val importStep by vm.importStep.collectAsStateWithLifecycle()
+  val importError by vm.importError.collectAsStateWithLifecycle()
+  val imported by vm.imported.collectAsStateWithLifecycle()
+  ShowMessages(vm)
   val showMessage = rememberShowMessage()
-  val scope = rememberCoroutineScope()
   val backup = config.backup
   var exporting by rememberSaveable { mutableStateOf(false) }
-  var pendingExport by remember { mutableStateOf<String?>(null) }
-  var importStep by remember { mutableStateOf<ImportStep?>(null) }
-  var importError by remember { mutableStateOf<String?>(null) }
   var settingUp by rememberSaveable { mutableStateOf(openSetup) }
-  var followUp by remember { mutableStateOf<ImportFollowUp?>(null) }
-  var importedCount by remember { mutableStateOf(0) }
-
-  fun changeBackup(transform: (BackupSettings) -> BackupSettings) {
-    scope.launch {
-      updateBackup(context, transform)
-      scheduleAutoBackup(context)
-    }
-  }
 
   val saveFile =
       rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val text = pendingExport
-        pendingExport = null
-        if (uri == null || text == null) return@rememberLauncherForActivityResult
-        scope.launch {
-          val ok =
-              withContext(Dispatchers.IO) {
-                runCatching {
-                      context.contentResolver.openOutputStream(uri, "wt")!!.use {
-                        it.write(text.toByteArray(Charsets.UTF_8))
-                      }
-                    }
-                    .isSuccess
-              }
-          showMessage(if (ok) "Backup saved" else "Could not save the backup")
-        }
+        vm.saveExport(uri)
       }
-
   val openFile =
-      rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-          val result =
-              withContext(Dispatchers.IO) {
-                runCatching {
-                  val text =
-                      context.contentResolver.openInputStream(uri)!!.use { input ->
-                        // Real backups are a few kilobytes; refuse anything absurdly large.
-                        val out = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        while (true) {
-                          val n = input.read(buffer)
-                          if (n < 0) break
-                          out.write(buffer, 0, n)
-                          if (out.size() > MAX_IMPORT_BYTES) throw BackupException("This file is too large to be a backup.")
-                        }
-                        out.toString(Charsets.UTF_8.name())
-                      }
-                  readBackup(text)
-                }
-              }
-          result.fold(
-              onSuccess = { file ->
-                importStep =
-                    when (file) {
-                      is BackupFile.Plain -> ImportStep.Preview(file.contents)
-                      is BackupFile.Encrypted -> ImportStep.NeedsPassword(file)
-                    }
-              },
-              onFailure = { importError = it.message ?: "Could not read the file." },
-          )
-        }
-      }
+      rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> vm.openImport(uri) }
+  fun pickImport() = openFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
 
   SubPage("Backup & restore", onBack) {
     SectionHeader("Export")
@@ -252,9 +165,7 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
           modifier = Modifier.clickable { exporting = true },
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.FileUpload, contentDescription = null) },
-          headlineContent = {
-            Text("Export now")
-          },
+          headlineContent = { Text("Export now") },
           trailingContent = { Chevron() },
       )
     }
@@ -262,12 +173,10 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
     SectionHeader("Import")
     SectionCard {
       ListItem(
-          modifier = Modifier.clickable { openFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+          modifier = Modifier.clickable { pickImport() },
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.FileDownload, contentDescription = null) },
-          headlineContent = {
-            Text("Import from file")
-          },
+          headlineContent = { Text("Import from file") },
           trailingContent = { Chevron() },
       )
     }
@@ -289,7 +198,7 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
             Switch(
                 checked = backup.enabled,
                 onCheckedChange = { on ->
-                  if (on) settingUp = true else changeBackup { it.copy(enabled = false) }
+                  if (on) settingUp = true else vm.changeBackup { it.copy(enabled = false) }
                 },
             )
           },
@@ -301,13 +210,7 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
           TextButton(onClick = { settingUp = true }) { Text("Change settings") }
-          TextButton(
-              onClick = {
-                runAutoBackupNow(context)
-                showMessage("Backing up…")
-              }) {
-                Text("Back up now")
-              }
+          TextButton(onClick = vm::backUpNow) { Text("Back up now") }
         }
       }
     }
@@ -320,7 +223,7 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
         onDismiss = { settingUp = false },
     ) { settings ->
       settingUp = false
-      changeBackup { settings.copy(enabled = true) }
+      vm.changeBackup { settings.copy(enabled = true) }
       showMessage("Automatic backup is on")
     }
   }
@@ -334,13 +237,8 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
         onDismiss = { exporting = false },
     ) { password, include ->
       exporting = false
-      scope.launch {
-        pendingExport =
-            withContext(Dispatchers.Default) {
-              writeBackup(config.emails, password, include, appVersion(context), config.backup)
-            }
-        saveFile.launch(backupFileName(LocalDateTime.now()))
-      }
+      vm.prepareExport(password, include)
+      saveFile.launch(backupFileName(LocalDateTime.now()))
     }
   }
   importError?.let { message ->
@@ -348,69 +246,36 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
         icon = Icons.Outlined.FileDownload,
         title = "Import",
         subtitle = null,
-        onDismiss = { importError = null },
-        actions = { DialogButtons("Close", { importError = null }, "Try another file") {
-          importError = null
-          openFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-        } },
+        onDismiss = vm::importErrorShown,
+        actions = {
+          DialogButtons("Close", vm::importErrorShown, "Try another file") {
+            vm.importErrorShown()
+            pickImport()
+          }
+        },
     ) {
       ResultBox(false, "Cannot import this file", message)
     }
   }
   when (val step = importStep) {
-    is ImportStep.NeedsPassword ->
-        UnlockDialog(step.error, onDismiss = { importStep = null }) { password ->
-          scope.launch {
-            importStep =
-                withContext(Dispatchers.Default) {
-                  runCatching { decryptBackup(step.file, password) }
-                      .fold(
-                          { ImportStep.Preview(it) },
-                          { step.copy(error = it.message ?: "Could not open the backup.") },
-                      )
-                }
-          }
-        }
+    is ImportStep.NeedsPassword -> UnlockDialog(step.error, onDismiss = vm::cancelImport, onUnlock = vm::unlock)
     is ImportStep.Preview ->
         ImportPreviewDialog(
             step.contents,
             config.emails.size,
             hasBackupSettings = backup.enabled || backup.folderUri.isNotBlank(),
-            onDismiss = { importStep = null },
-        ) { replace ->
-          importStep = null
-          scope.launch {
-            val forwards = prepareImport(step.contents, config.emails, keepIds = replace)
-            if (replace) replaceEmails(context, forwards) else addEmails(context, forwards)
-            val hadBackupSettings = backup.enabled || backup.folderUri.isNotBlank()
-            // "Add" keeps this phone's automatic backup; it only takes the file's when none is set up.
-            val imported = step.contents.autoBackup?.takeIf { replace || !hadBackupSettings }
-            if (imported != null) {
-              updateBackup(context) { current ->
-                imported.copy(lastRunAt = current.lastRunAt, lastOk = current.lastOk, lastMessage = current.lastMessage)
-              }
-              scheduleAutoBackup(context)
-            }
-            followUp =
-                ImportFollowUp(
-                    accountsWithoutPassword =
-                        forwards.filter { it.smtpPassword.isEmpty() }.map { it.senderAddress() }.distinct(),
-                    folderNeedsAccess =
-                        imported != null && imported.enabled && !canWriteFolder(context, imported.folderUri),
-                    autoBackupPasswordMissing = step.contents.autoBackupWasProtected,
-                )
-            importedCount = forwards.size
-          }
-        }
+            onDismiss = vm::cancelImport,
+            onImport = vm::import,
+        )
     null -> {}
   }
-  followUp?.let { todo ->
+  imported?.let { result ->
     ImportDoneDialog(
-        count = importedCount,
-        todo = todo,
-        onDismiss = { followUp = null },
+        count = result.count,
+        todo = result.followUp,
+        onDismiss = vm::importResultShown,
         onFixBackup = {
-          followUp = null
+          vm.importResultShown()
           settingUp = true
         },
     )

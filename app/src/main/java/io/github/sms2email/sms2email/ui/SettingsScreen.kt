@@ -1,5 +1,20 @@
 package io.github.sms2email.sms2email.ui
 
+import androidx.compose.runtime.setValue
+import io.github.sms2email.sms2email.ui.state.settings
+import io.github.sms2email.sms2email.ui.state.SenderViewModel
+import io.github.sms2email.sms2email.ui.state.ForwardViewModel
+import io.github.sms2email.sms2email.ui.state.AddForwardViewModel
+import io.github.sms2email.sms2email.ui.state.HomeViewModel
+import io.github.sms2email.sms2email.ui.state.AppViewModel
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.entryProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -81,7 +96,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -96,29 +110,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import io.github.sms2email.sms2email.AboutActivity
 import io.github.sms2email.sms2email.PgpMode
 import io.github.sms2email.sms2email.SmtpEncryptionMode
-import io.github.sms2email.sms2email.preferences.AppConfig
 import io.github.sms2email.sms2email.preferences.AvailableSim
 import io.github.sms2email.sms2email.preferences.EmailPreference
 import io.github.sms2email.sms2email.preferences.EmailProvider
 import io.github.sms2email.sms2email.preferences.SenderAccount
 import io.github.sms2email.sms2email.preferences.SimInput
-import io.github.sms2email.sms2email.preferences.activeSimCards
-import io.github.sms2email.sms2email.backup.canWriteFolder
-import io.github.sms2email.sms2email.preferences.addEmail
-import io.github.sms2email.sms2email.preferences.configFlow
 import io.github.sms2email.sms2email.preferences.looksLikeEmail
 import io.github.sms2email.sms2email.preferences.newEmailPreference
 import io.github.sms2email.sms2email.preferences.parseRecipients
-import io.github.sms2email.sms2email.preferences.removeEmail
 import io.github.sms2email.sms2email.preferences.senderAccounts
 import io.github.sms2email.sms2email.preferences.senderAddress
 import io.github.sms2email.sms2email.preferences.senderKey
-import io.github.sms2email.sms2email.preferences.syncInputs
-import io.github.sms2email.sms2email.preferences.updateEmail
-import io.github.sms2email.sms2email.preferences.updateEmails
 import io.github.sms2email.sms2email.preferences.withSenderOf
 import io.github.sms2email.sms2email.send.OpenPgpProvider
 import io.github.sms2email.sms2email.send.OpenPgpResult
@@ -132,26 +136,17 @@ import io.github.sms2email.sms2email.send.formatKeyId
 import io.github.sms2email.sms2email.send.secretMimeEntity
 import io.github.sms2email.sms2email.send.selectRecipientKeys
 import io.github.sms2email.sms2email.send.selectSigningKey
-import io.github.sms2email.sms2email.send.sendEmail
 import io.github.sms2email.sms2email.send.signAndEncrypt
 import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------------------------------------
-// Navigation. The app has four places: home, the add-forward journey, a forward, an account.
-// Routes are plain strings so they survive rotation (rememberSaveable).
+// Navigation, with Navigation 3: a back stack of the screens' keys (Destinations.kt). Each screen
+// gets its own ViewModel and saved state, and Android's back gesture, predictive back included,
+// pops the stack.
 // ---------------------------------------------------------------------------------------------
-
-private const val HOME = "home"
-private const val ADD = "add"
-private const val FORWARD = "forward:"
-private const val SENDER = "sender:"
-private const val SETTINGS = "settings"
-private const val BACKUP = "backup"
-private const val BACKUP_SETUP = "backup:setup"
 
 @Composable
 fun SettingsScreen(
-    context: Context,
     isSmsPermissionGranted: Boolean,
     onRequestSmsPermission: () -> Unit,
     isPhonePermissionGranted: Boolean,
@@ -160,28 +155,14 @@ fun SettingsScreen(
     onRequestNotificationPermission: () -> Unit,
     companionDevices: List<String>? = null,
     onPairCompanion: () -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onRemoveCompanion: () -> Unit = {},
     /** Messages from outside Compose, such as a denied permission, shown as Snackbars. */
     messages: Flow<String> = emptyFlow(),
     modifier: Modifier = Modifier,
 ) {
-  // Created once and collected only while the screen is at least started, as Android recommends.
-  val settings = remember(context) { configFlow(context) }
-  val config by settings.collectAsStateWithLifecycle(initialValue = null)
-  val availableSims =
-      remember(isPhonePermissionGranted) {
-        if (isPhonePermissionGranted) activeSimCards(context) else emptyList()
-      }
-  LaunchedEffect(availableSims, config?.emails?.map { it.id }) {
-    syncInputs(context, availableSims)
-  }
-  var route by rememberSaveable { mutableStateOf(HOME) }
-  BackHandler(enabled = route != HOME && route != ADD) {
-    route = if (route == BACKUP || route == BACKUP_SETUP) SETTINGS else HOME
-  }
-
-  val loaded = config ?: return
-  val senders = senderAccounts(loaded.emails)
+  val app: AppViewModel = viewModel { AppViewModel(settings) }
+  LaunchedEffect(isPhonePermissionGranted) { app.onPhonePermission(isPhonePermissionGranted) }
+  val config by app.config.collectAsStateWithLifecycle()
+  val availableSims by app.availableSims.collectAsStateWithLifecycle()
 
   val snackbar = remember { SnackbarHostState() }
   LaunchedEffect(messages) {
@@ -190,79 +171,66 @@ fun SettingsScreen(
       snackbar.showSnackbar(message)
     }
   }
-  CompositionLocalProvider(LocalSnackbarHostState provides snackbar) {
-  Box(modifier = modifier) {
-    when {
-      route == ADD ->
-          AddForwardFlow(
-              context = context,
-              senders = senders,
-              forwards = loaded.emails,
-              availableSims = availableSims,
-              isPhonePermissionGranted = isPhonePermissionGranted,
-              onRequestPhonePermission = onRequestPhonePermission,
-              onClose = { route = HOME },
-          )
-      route.startsWith(FORWARD) -> {
-        val email = loaded.emails.firstOrNull { it.id == route.removePrefix(FORWARD) }
-        if (email == null) {
-          LaunchedEffect(Unit) { route = HOME }
-        } else {
-          ForwardPage(
-              context = context,
-              email = email,
-              availableSims = availableSims,
-              isPhonePermissionGranted = isPhonePermissionGranted,
-              onRequestPhonePermission = onRequestPhonePermission,
-              senders = senders,
-              onOpenSender = { route = SENDER + email.senderKey() },
-              onBack = { route = HOME },
-          )
-        }
-      }
-      route == SETTINGS -> SettingsPage(onOpenBackup = { route = BACKUP }, onBack = { route = HOME })
-      route == BACKUP || route == BACKUP_SETUP ->
-          BackupPage(
-              context = context,
-              config = loaded,
-              openSetup = route == BACKUP_SETUP,
-              onBack = { route = SETTINGS },
-          )
-      route.startsWith(SENDER) -> {
-        val account = senders.firstOrNull { it.key == route.removePrefix(SENDER) }
-        if (account == null) {
-          LaunchedEffect(Unit) { route = HOME }
-        } else {
-          SenderPage(
-              context = context,
-              account = account,
-              onKeyChanged = { route = SENDER + it },
-              onBack = { route = HOME },
-          )
-        }
-      }
-      else ->
-          HomePage(
-              context = context,
-              config = loaded,
-              senders = senders,
-              isSmsPermissionGranted = isSmsPermissionGranted,
-              onRequestSmsPermission = onRequestSmsPermission,
-              isNotificationPermissionGranted = isNotificationPermissionGranted,
-              onRequestNotificationPermission = onRequestNotificationPermission,
-              companionDevices = companionDevices,
-              onPairCompanion = onPairCompanion,
-              onAddForward = {
-                if (!isSmsPermissionGranted) onRequestSmsPermission()
-                route = ADD
-              },
-              onOpenForward = { route = FORWARD + it },
-              onOpenSender = { route = SENDER + it },
-              onOpenSettings = { route = SETTINGS },
-              onFixBackup = { route = BACKUP_SETUP },
-          )
-    }
+  val loaded = config ?: return
+  val backStack = rememberNavBackStack(HomeKey)
+  fun pop() {
+    if (backStack.size > 1) backStack.removeLastOrNull()
   }
+
+  CompositionLocalProvider(LocalSnackbarHostState provides snackbar) {
+    NavDisplay(
+        backStack = backStack,
+        modifier = modifier,
+        onBack = ::pop,
+        entryDecorators =
+            listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+        entryProvider =
+            entryProvider {
+              entry<HomeKey> {
+                HomePage(
+                    isSmsPermissionGranted = isSmsPermissionGranted,
+                    onRequestSmsPermission = onRequestSmsPermission,
+                    isNotificationPermissionGranted = isNotificationPermissionGranted,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
+                    companionDevices = companionDevices,
+                    onPairCompanion = onPairCompanion,
+                    onAddForward = {
+                      if (!isSmsPermissionGranted) onRequestSmsPermission()
+                      backStack.add(AddForwardKey)
+                    },
+                    onOpenForward = { backStack.add(ForwardKey(it)) },
+                    onOpenSender = { backStack.add(SenderKey(it)) },
+                    onOpenSettings = { backStack.add(SettingsKey) },
+                    onFixBackup = { backStack.add(BackupKey(openSetup = true)) },
+                )
+              }
+              entry<AddForwardKey> {
+                AddForwardFlow(
+                    senders = senderAccounts(loaded.emails),
+                    forwards = loaded.emails,
+                    availableSims = availableSims,
+                    isPhonePermissionGranted = isPhonePermissionGranted,
+                    onRequestPhonePermission = onRequestPhonePermission,
+                    onClose = ::pop,
+                )
+              }
+              entry<ForwardKey> { key ->
+                ForwardPage(
+                    id = key.id,
+                    availableSims = availableSims,
+                    isPhonePermissionGranted = isPhonePermissionGranted,
+                    onRequestPhonePermission = onRequestPhonePermission,
+                    onOpenSender = { backStack.add(SenderKey(it)) },
+                    onBack = ::pop,
+                )
+              }
+              entry<SenderKey> { key -> SenderPage(senderKey = key.key, onBack = ::pop) }
+              entry<SettingsKey> {
+                SettingsPage(onOpenBackup = { backStack.add(BackupKey()) }, onBack = ::pop)
+              }
+              entry<BackupKey> { key -> BackupPage(openSetup = key.openSetup, onBack = ::pop) }
+            },
+    )
   }
 }
 
@@ -273,9 +241,6 @@ fun SettingsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomePage(
-    context: Context,
-    config: AppConfig,
-    senders: List<SenderAccount>,
     isSmsPermissionGranted: Boolean,
     onRequestSmsPermission: () -> Unit,
     isNotificationPermissionGranted: Boolean,
@@ -288,16 +253,19 @@ private fun HomePage(
     onOpenSettings: () -> Unit,
     onFixBackup: () -> Unit,
 ) {
-  val scope = rememberCoroutineScope()
+  val vm: HomeViewModel = viewModel { HomeViewModel(settings) }
+  val state = vm.state.collectAsStateWithLifecycle().value ?: return
+  val config = state.config
+  val senders = state.senders
   val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
   val forwards = config.emails
   val active = forwards.count { it.enabled && it.isConfigured() }
   // Folder access can be taken away in Android's settings while the app is in the background,
-  // so it is state, read again each time the screen resumes.
+  // so it is read again each time the screen resumes.
   val folderUri = config.backup.folderUri
-  var folderWritable by remember(folderUri) { mutableStateOf(canWriteFolder(context, folderUri)) }
+  val folderWritable by vm.folderWritable.collectAsStateWithLifecycle()
   LifecycleResumeEffect(folderUri) {
-    folderWritable = canWriteFolder(context, folderUri)
+    vm.checkFolderAccess(folderUri)
     onPauseOrDispose {}
   }
   // Distinct addresses across the forwards that are on, for the status banner.
@@ -441,7 +409,7 @@ private fun HomePage(
                 Switch(
                     checked = email.enabled,
                     onCheckedChange = { on ->
-                      scope.launch { updateEmail(context, email.id) { it.copy(enabled = on) } }
+                      vm.setEnabled(email.id, on)
                     },
                 )
               },
@@ -515,7 +483,6 @@ private const val NEW_ACCOUNT = "new"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddForwardFlow(
-    context: Context,
     senders: List<SenderAccount>,
     forwards: List<EmailPreference>,
     availableSims: List<AvailableSim>,
@@ -523,8 +490,11 @@ private fun AddForwardFlow(
     onRequestPhonePermission: () -> Unit,
     onClose: () -> Unit,
 ) {
+  val context = LocalContext.current
+  val vm: AddForwardViewModel = viewModel { AddForwardViewModel(settings) }
+  ShowMessages(vm)
   val showMessage = rememberShowMessage()
-  val scope = rememberCoroutineScope()
+  val test by vm.test.collectAsStateWithLifecycle()
   var step by rememberSaveable { mutableStateOf(1) }
   var senderChoice by rememberSaveable { mutableStateOf(senders.firstOrNull()?.key ?: NEW_ACCOUNT) }
   // New account form. The provider follows from the address.
@@ -541,13 +511,16 @@ private fun AddForwardFlow(
   var otherPending by rememberSaveable { mutableStateOf("") }
   // Options, kept on a draft so the PGP key choosers can write to it.
   var draft by rememberSaveable(stateSaver = ForwardSaver) { mutableStateOf(newEmailPreference()) }
-  var testing by remember { mutableStateOf(false) }
   var copyingStep by rememberSaveable { mutableStateOf<Int?>(null) }
+  val saved by vm.saved.collectAsStateWithLifecycle()
+  LaunchedEffect(saved) { if (saved) onClose() }
 
   fun back() {
     if (step > 1) step -= 1 else onClose()
   }
-  BackHandler { back() }
+  // Steps 2 and 3 go back a step; on step 1 the navigation's own back, predictive back included,
+  // closes the journey.
+  BackHandler(enabled = step > 1) { back() }
 
   val provider = EmailProvider.forAddress(address)
   val senderEmail: EmailPreference? =
@@ -580,11 +553,7 @@ private fun AddForwardFlow(
                 )
             step = 3
           }
-          else ->
-              scope.launch {
-                addEmail(context, draft.copy(enabled = true))
-                onClose()
-              }
+          else -> vm.save(draft)
         }
       },
       secondary =
@@ -592,25 +561,11 @@ private fun AddForwardFlow(
             {
               // Lets the user try the forward before saving it.
               FilledTonalButton(
-                  onClick = {
-                    testing = true
-                    val forward = draft
-                    scope.launch {
-                      val result =
-                          runCatching {
-                            sendEmail(
-                                context, SmsEvent.create("[TEST]", "This is a test SMS."), forward)
-                          }
-                      testing = false
-                      showMessage(result.fold(
-                                  { "Test sent to ${forward.emailTo}" },
-                                  { "Sending failed: ${it.message ?: it.javaClass.simpleName}" }))
-                    }
-                  },
-                  enabled = !testing && draft.isConfigured(),
+                  onClick = { vm.sendTest(draft) },
+                  enabled = !test.sending && draft.isConfigured(),
                   modifier = Modifier.fillMaxWidth().height(52.dp),
               ) {
-                Text(if (testing) "Sending…" else "Send a test SMS")
+                Text(if (test.sending) "Sending…" else "Send a test SMS")
               }
             }
           } else null,
@@ -1101,25 +1056,30 @@ private fun GenerateAppPasswordDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ForwardPage(
-    context: Context,
-    email: EmailPreference,
+    id: String,
     availableSims: List<AvailableSim>,
     isPhonePermissionGranted: Boolean,
     onRequestPhonePermission: () -> Unit,
-    senders: List<SenderAccount>,
-    onOpenSender: () -> Unit,
+    onOpenSender: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-  val showMessage = rememberShowMessage()
-  val scope = rememberCoroutineScope()
+  val context = LocalContext.current
+  val vm: ForwardViewModel = viewModel { ForwardViewModel(settings, id) }
+  ShowMessages(vm)
+  val state = vm.state.collectAsStateWithLifecycle().value ?: return
+  val test by vm.test.collectAsStateWithLifecycle()
+  val email = state.forward
+  // Removed, here or elsewhere: nothing left to show.
+  if (email == null) {
+    LaunchedEffect(Unit) { onBack() }
+    return
+  }
+  val senders = state.senders
   var editAddress by rememberSaveable { mutableStateOf(false) }
   var chooseSender by rememberSaveable { mutableStateOf(false) }
   var newAccount by rememberSaveable { mutableStateOf(false) }
   var confirmRemove by rememberSaveable { mutableStateOf(false) }
-  var testing by remember { mutableStateOf(false) }
-  val update: ((EmailPreference) -> EmailPreference) -> Unit = { transform ->
-    scope.launch { updateEmail(context, email.id, transform) }
-  }
+  val update: ((EmailPreference) -> EmailPreference) -> Unit = vm::update
   Scaffold(
       snackbarHost = { AppSnackbarHost() },
       topBar = {
@@ -1149,23 +1109,11 @@ private fun ForwardPage(
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
         ) {
           FilledTonalButton(
-              onClick = {
-                testing = true
-                scope.launch {
-                  val result =
-                      runCatching {
-                        sendEmail(context, SmsEvent.create("[TEST]", "This is a test SMS."), email)
-                      }
-                  testing = false
-                  showMessage(result.fold(
-                              { "Test sent to ${email.emailTo}" },
-                              { "Sending failed: ${it.message ?: it.javaClass.simpleName}" }))
-                }
-              },
-              enabled = email.isConfigured() && !testing,
+              onClick = vm::sendTest,
+              enabled = email.isConfigured() && !test.sending,
               modifier = Modifier.fillMaxWidth().height(52.dp),
           ) {
-            Text(if (testing) "Sending…" else "Send a test SMS")
+            Text(if (test.sending) "Sending…" else "Send a test SMS")
           }
           TextButton(
               onClick = { confirmRemove = true },
@@ -1236,7 +1184,7 @@ private fun ForwardPage(
         },
         onEditAccount = {
           chooseSender = false
-          onOpenSender()
+          onOpenSender(email.senderKey())
         },
     )
   }
@@ -1263,10 +1211,8 @@ private fun ForwardPage(
         text = "SMS will no longer be sent to ${email.emailTo.ifBlank { "this address" }}.",
         confirmLabel = "Remove",
         onConfirm = {
-          scope.launch {
-            removeEmail(context, email.id)
-            onBack()
-          }
+          confirmRemove = false
+          vm.remove()
         },
         onDismiss = { confirmRemove = false },
     )
@@ -1462,23 +1408,19 @@ private fun simSummary(inputs: List<SimInput>, availableSims: List<AvailableSim>
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SenderPage(
-    context: Context,
-    account: SenderAccount,
-    onKeyChanged: (String) -> Unit,
-    onBack: () -> Unit,
-) {
-  val scope = rememberCoroutineScope()
+private fun SenderPage(senderKey: String, onBack: () -> Unit) {
+  val vm: SenderViewModel = viewModel { SenderViewModel(settings, createSavedStateHandle(), senderKey) }
+  val state = vm.state.collectAsStateWithLifecycle().value ?: return
+  val account = state.account
+  // No forward uses this account any more.
+  if (account == null) {
+    LaunchedEffect(Unit) { onBack() }
+    return
+  }
   var editPassword by rememberSaveable { mutableStateOf(false) }
   var editServer by rememberSaveable { mutableStateOf(false) }
   val sample = account.sample
-  fun updateAll(transform: (EmailPreference) -> EmailPreference) {
-    val newKey = transform(sample).senderKey()
-    scope.launch {
-      updateEmails(context, { it.senderKey() == account.key }, transform)
-      if (newKey != account.key) onKeyChanged(newKey)
-    }
-  }
+  fun updateAll(transform: (EmailPreference) -> EmailPreference) = vm.update(transform)
   Scaffold(
       snackbarHost = { AppSnackbarHost() },
       topBar = {

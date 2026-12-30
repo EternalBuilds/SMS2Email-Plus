@@ -1,5 +1,6 @@
 package io.github.sms2email.sms2email
 
+import androidx.compose.runtime.getValue
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -12,7 +13,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableSharedFlow
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import io.github.sms2email.sms2email.ui.SettingsScreen
 import io.github.sms2email.sms2email.ui.theme.SMS2EmailTheme
@@ -63,7 +63,6 @@ class MainActivity : ComponentActivity() {
         val notificationsGranted by notificationPermissionGranted.collectAsStateWithLifecycle()
         val companions by companionDevices.collectAsStateWithLifecycle()
         SettingsScreen(
-            context = this@MainActivity,
             isSmsPermissionGranted = smsGranted,
             onRequestSmsPermission = {
               smsPermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
@@ -80,10 +79,6 @@ class MainActivity : ComponentActivity() {
             },
             companionDevices = companions,
             onPairCompanion = ::pairCompanion,
-            onRemoveCompanion = {
-              removeCompanionPairing(this@MainActivity)
-              refreshCompanion()
-            },
             messages = messages,
             modifier = Modifier.fillMaxSize(),
         )

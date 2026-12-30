@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import androidx.work.Configuration
 import io.github.sms2email.sms2email.backup.scheduleAutoBackup
+import io.github.sms2email.sms2email.data.SettingsRepository
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +13,9 @@ import kotlinx.coroutines.launch
 // WorkManager's automatic start-up is removed in the manifest (inherited from upstream), so the
 // Application provides its configuration and WorkManager starts the first time it is used.
 class CustomApplication : Application(), Configuration.Provider {
+  /** The app's settings, shared by every screen's ViewModel. */
+  val settings: SettingsRepository by lazy { SettingsRepository(this) }
+
   override val workManagerConfiguration: Configuration
     get() = Configuration.Builder().build()
 

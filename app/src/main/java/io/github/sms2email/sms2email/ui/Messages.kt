@@ -3,6 +3,10 @@ package io.github.sms2email.sms2email.ui
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.sms2email.sms2email.ui.state.MessageViewModel
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -33,6 +37,19 @@ internal fun rememberShowMessage(): (String) -> Unit {
         host.currentSnackbarData?.dismiss()
         host.showSnackbar(message)
       }
+    }
+  }
+}
+
+/** Shows [vm]'s messages as Snackbars, telling it once each one is shown. */
+@Composable
+internal fun ShowMessages(vm: MessageViewModel) {
+  val message by vm.message.collectAsStateWithLifecycle()
+  val show = rememberShowMessage()
+  LaunchedEffect(message) {
+    message?.let {
+      show(it)
+      vm.messageShown()
     }
   }
 }

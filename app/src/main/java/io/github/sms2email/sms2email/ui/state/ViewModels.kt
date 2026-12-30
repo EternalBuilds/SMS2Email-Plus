@@ -1,0 +1,300 @@
+package io.github.sms2email.sms2email.ui.state
+
+import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
+import io.github.sms2email.sms2email.CustomApplication
+import io.github.sms2email.sms2email.backup.BackupContents
+import io.github.sms2email.sms2email.backup.BackupFile
+import io.github.sms2email.sms2email.backup.ImportFollowUp
+import io.github.sms2email.sms2email.backup.decryptBackup
+import io.github.sms2email.sms2email.data.SettingsRepository
+import io.github.sms2email.sms2email.preferences.AppConfig
+import io.github.sms2email.sms2email.preferences.AvailableSim
+import io.github.sms2email.sms2email.preferences.BackupSettings
+import io.github.sms2email.sms2email.preferences.EmailPreference
+import io.github.sms2email.sms2email.preferences.SenderAccount
+import io.github.sms2email.sms2email.preferences.senderAccounts
+import io.github.sms2email.sms2email.preferences.senderKey
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+// ---------------------------------------------------------------------------------------------
+// ViewModels, one per screen, as Android's architecture guide recommends. Each one turns the
+// repository's settings into its screen's state, and does the screen's work (saving, sending a
+// test, importing) so that it survives rotation and the composables only draw.
+// ---------------------------------------------------------------------------------------------
+
+/** The repository, for a ViewModel's initializer: `viewModel { HomeViewModel(settings) }`. */
+internal val CreationExtras.settings: SettingsRepository
+  get() = (this[APPLICATION_KEY] as CustomApplication).settings
+
+private fun <T> kotlinx.coroutines.flow.Flow<T>.stateIn(vm: ViewModel, initial: T): StateFlow<T> =
+    stateIn(vm.viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
+
+/**
+ * A one-off message for the screen, such as "Test sent". It is state, as Android recommends: the
+ * screen shows it as a Snackbar, then calls [messageShown].
+ */
+abstract class MessageViewModel : ViewModel() {
+  private val _message = MutableStateFlow<String?>(null)
+  val message: StateFlow<String?> = _message.asStateFlow()
+
+  protected fun show(message: String) {
+    _message.value = message
+  }
+
+  fun messageShown() {
+    _message.value = null
+  }
+}
+
+private fun Throwable.sendingFailed() = "Sending failed: ${message ?: javaClass.simpleName}"
+
+/** The whole app's settings and the phone's SIM cards, for the screens to share. */
+class AppViewModel(private val settings: SettingsRepository) : ViewModel() {
+  /** Null until the settings are first read. */
+  val config: StateFlow<AppConfig?> = settings.config.stateIn(this, null)
+
+  private val _sims = MutableStateFlow<List<AvailableSim>>(emptyList())
+  val availableSims: StateFlow<List<AvailableSim>> = _sims.asStateFlow()
+
+  init {
+    // Each forward keeps one entry per SIM in the phone, also for forwards added later.
+    viewModelScope.launch {
+      combine(config.map { c -> c?.emails?.map { it.id } }.distinctUntilChanged(), _sims) { _, sims ->
+            sims
+          }
+          .collect { settings.syncSims(it) }
+    }
+  }
+
+  /** The SIMs can only be read with the phone permission. */
+  fun onPhonePermission(granted: Boolean) {
+    _sims.value = if (granted) settings.availableSims() else emptyList()
+  }
+}
+
+data class HomeUiState(val config: AppConfig, val senders: List<SenderAccount>)
+
+class HomeViewModel(private val settings: SettingsRepository) : ViewModel() {
+  val state: StateFlow<HomeUiState?> =
+      settings.config.map { HomeUiState(it, senderAccounts(it.emails)) }.stateIn(this, null)
+
+  private val _folderWritable = MutableStateFlow(true)
+  /** Whether automatic backups can still write to their folder. */
+  val folderWritable: StateFlow<Boolean> = _folderWritable.asStateFlow()
+
+  /** Folder access can be taken away in Android's settings, so this is read on every resume. */
+  fun checkFolderAccess(folderUri: String) {
+    _folderWritable.value = folderUri.isBlank() || settings.canWriteFolder(folderUri)
+  }
+
+  fun setEnabled(id: String, on: Boolean) {
+    viewModelScope.launch { settings.updateForward(id) { it.copy(enabled = on) } }
+  }
+}
+
+/** Whether a test is being sent, so its button can show "Sending…". */
+data class TestState(val sending: Boolean = false)
+
+class ForwardViewModel(private val settings: SettingsRepository, private val id: String) :
+    MessageViewModel() {
+  data class UiState(val forward: EmailPreference?, val senders: List<SenderAccount>)
+
+  /** The forward is null once it was removed. */
+  val state: StateFlow<UiState?> =
+      settings.config
+          .map { c -> UiState(c.emails.firstOrNull { it.id == id }, senderAccounts(c.emails)) }
+          .stateIn(this, null)
+
+  private val _test = MutableStateFlow(TestState())
+  val test: StateFlow<TestState> = _test.asStateFlow()
+
+  fun update(transform: (EmailPreference) -> EmailPreference) {
+    viewModelScope.launch { settings.updateForward(id, transform) }
+  }
+
+  /** Once it is removed, the state's forward turns null and the screen closes. */
+  fun remove() {
+    viewModelScope.launch { settings.removeForward(id) }
+  }
+
+  fun sendTest() {
+    val forward = state.value?.forward ?: return
+    _test.value = TestState(sending = true)
+    viewModelScope.launch {
+      val result = runCatching { settings.sendTest(forward) }
+      _test.value = TestState()
+      show(result.fold({ "Test sent to ${forward.emailTo}" }, { it.sendingFailed() }))
+    }
+  }
+}
+
+class AddForwardViewModel(private val settings: SettingsRepository) : MessageViewModel() {
+  private val _test = MutableStateFlow(TestState())
+  val test: StateFlow<TestState> = _test.asStateFlow()
+
+  private val _saved = MutableStateFlow(false)
+  /** True once the forward is saved, and the journey can close. */
+  val saved: StateFlow<Boolean> = _saved.asStateFlow()
+
+  fun save(forward: EmailPreference) {
+    viewModelScope.launch {
+      settings.addForward(forward.copy(enabled = true))
+      _saved.value = true
+    }
+  }
+
+  /** Lets the user try the forward before saving it. */
+  fun sendTest(forward: EmailPreference) {
+    _test.value = TestState(sending = true)
+    viewModelScope.launch {
+      val result = runCatching { settings.sendTest(forward) }
+      _test.value = TestState()
+      show(result.fold({ "Test sent to ${forward.emailTo}" }, { it.sendingFailed() }))
+    }
+  }
+}
+
+/**
+ * A send-from account. Changing its address or server changes its key, so the key is kept in
+ * saved state and follows the change, and the screen stays open on the same account.
+ */
+class SenderViewModel(
+    private val settings: SettingsRepository,
+    private val saved: SavedStateHandle,
+    initialKey: String,
+) : ViewModel() {
+  data class UiState(val account: SenderAccount?)
+
+  private val key: StateFlow<String> = saved.getStateFlow(KEY, initialKey)
+
+  /** Null while loading; the account is null once no forward uses it any more. */
+  val state: StateFlow<UiState?> =
+      combine(settings.config, key) { c, k -> UiState(senderAccounts(c.emails).firstOrNull { it.key == k }) }
+          .stateIn(this, null)
+
+  fun update(transform: (EmailPreference) -> EmailPreference) {
+    val account = state.value?.account ?: return
+    val newKey = transform(account.sample).senderKey()
+    viewModelScope.launch {
+      settings.updateAccount(account.key, transform)
+      // Only after saving, so the screen never looks for the new key before it exists.
+      saved[KEY] = newKey
+    }
+  }
+
+  private companion object {
+    const val KEY = "senderKey"
+  }
+}
+
+/** Where an import is: asking for the file's password, or showing what the file holds. */
+sealed interface ImportStep {
+  data class NeedsPassword(val file: BackupFile.Encrypted, val error: String? = null) : ImportStep
+
+  data class Preview(val contents: BackupContents) : ImportStep
+}
+
+data class ImportResult(val count: Int, val followUp: ImportFollowUp)
+
+class BackupViewModel(private val settings: SettingsRepository) : MessageViewModel() {
+  val config: StateFlow<AppConfig?> = settings.config.stateIn(this, null)
+
+  private val _importStep = MutableStateFlow<ImportStep?>(null)
+  val importStep: StateFlow<ImportStep?> = _importStep.asStateFlow()
+
+  private val _importError = MutableStateFlow<String?>(null)
+  val importError: StateFlow<String?> = _importError.asStateFlow()
+
+  private val _imported = MutableStateFlow<ImportResult?>(null)
+  val imported: StateFlow<ImportResult?> = _imported.asStateFlow()
+
+  // The export waits here while the user picks where to save it. It can hold app passwords, so
+  // it is never written to saved state.
+  private var pendingExport: String? = null
+
+  fun changeBackup(transform: (BackupSettings) -> BackupSettings) {
+    viewModelScope.launch { settings.updateBackupSettings(transform) }
+  }
+
+  fun backUpNow() {
+    settings.backUpNow()
+    show("Backing up…")
+  }
+
+  /** Prepares the file; then the screen asks where to save it and calls [saveExport]. */
+  fun prepareExport(password: String, includeAppPasswords: Boolean) {
+    val current = config.value ?: return
+    pendingExport = settings.exportText(current, password, includeAppPasswords)
+  }
+
+  fun saveExport(uri: Uri?) {
+    val text = pendingExport
+    pendingExport = null
+    if (uri == null || text == null) return
+    viewModelScope.launch {
+      val ok = runCatching { settings.writeFile(uri, text) }.isSuccess
+      show(if (ok) "Backup saved" else "Could not save the backup")
+    }
+  }
+
+  fun openImport(uri: Uri?) {
+    if (uri == null) return
+    viewModelScope.launch {
+      runCatching { settings.readFile(uri) }
+          .fold(
+              onSuccess = { file ->
+                _importStep.value =
+                    when (file) {
+                      is BackupFile.Plain -> ImportStep.Preview(file.contents)
+                      is BackupFile.Encrypted -> ImportStep.NeedsPassword(file)
+                    }
+              },
+              onFailure = { _importError.value = it.message ?: "Could not read the file." },
+          )
+    }
+  }
+
+  fun unlock(password: String) {
+    val step = _importStep.value as? ImportStep.NeedsPassword ?: return
+    _importStep.value =
+        runCatching { decryptBackup(step.file, password) }
+            .fold(
+                { ImportStep.Preview(it) },
+                { step.copy(error = it.message ?: "Could not open the backup.") })
+  }
+
+  fun import(replace: Boolean) {
+    val step = _importStep.value as? ImportStep.Preview ?: return
+    val current = config.value ?: return
+    _importStep.value = null
+    viewModelScope.launch {
+      val (count, followUp) = settings.import(step.contents, current, replace)
+      _imported.value = ImportResult(count, followUp)
+    }
+  }
+
+  fun cancelImport() {
+    _importStep.value = null
+  }
+
+  fun importErrorShown() {
+    _importError.value = null
+  }
+
+  fun importResultShown() {
+    _imported.value = null
+  }
+}
