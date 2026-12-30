@@ -134,10 +134,7 @@ internal fun SettingsPage(onOpenBackup: () -> Unit, onBack: () -> Unit) {
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.Backup, contentDescription = null) },
           headlineContent = {
-            InfoTitle(
-                "Backup & restore",
-                "Export all forwards and settings to a file, import them from one, and set up " +
-                    "automatic backups.")
+            Text("Backup & restore")
           },
           trailingContent = { Chevron() },
       )
@@ -149,7 +146,7 @@ internal fun SettingsPage(onOpenBackup: () -> Unit, onBack: () -> Unit) {
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.Info, contentDescription = null) },
           headlineContent = {
-            InfoTitle("About and licences", "The app's version, its source code and the open-source licences it uses.")
+            Text("About and licences")
           },
           trailingContent = { Chevron() },
       )
@@ -256,10 +253,7 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.FileUpload, contentDescription = null) },
           headlineContent = {
-            InfoTitle(
-                "Export now",
-                "Saves all forwards, accounts and settings to a file you choose, optionally " +
-                    "protected with a password.")
+            Text("Export now")
           },
           trailingContent = { Chevron() },
       )
@@ -272,10 +266,7 @@ internal fun BackupPage(context: Context, config: AppConfig, openSetup: Boolean 
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.FileDownload, contentDescription = null) },
           headlineContent = {
-            InfoTitle(
-                "Import from file",
-                "Restores forwards and settings from an SMS2Email+ backup. You'll be able to add " +
-                    "them to your current forwards or replace them.")
+            Text("Import from file")
           },
           trailingContent = { Chevron() },
       )

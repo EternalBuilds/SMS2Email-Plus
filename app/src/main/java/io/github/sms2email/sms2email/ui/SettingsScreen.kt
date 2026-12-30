@@ -617,10 +617,7 @@ private fun AddForwardFlow(
   ) {
     when (step) {
       1 -> {
-        PageHeading(
-            "Send from",
-            "The email account that will send your SMS. It signs in with an app password, which " +
-                "your email provider creates for apps like this one.")
+        PageHeading("Send from")
         if (senders.isNotEmpty()) {
           SectionHeader("Saved accounts")
           SectionCard {
@@ -653,13 +650,7 @@ private fun AddForwardFlow(
                   }
                 },
                 headlineContent = {
-                  InfoTitle(
-                      "New account",
-                      "Sign in with an email address and an app password. For Gmail, Outlook, " +
-                          "Yahoo and iCloud the server settings will be filled in for you.",
-                      color = MaterialTheme.colorScheme.primary,
-                      fontWeight = FontWeight.Medium,
-                  )
+                  Text("New account", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                 },
                 trailingContent = {
                   RadioButton(selected = senderChoice == NEW_ACCOUNT, onClick = null)
@@ -688,9 +679,7 @@ private fun AddForwardFlow(
         }
       }
       2 -> {
-        PageHeading(
-            "Send to",
-            "The addresses where your SMS will arrive. It can be the same address as Send from.")
+        PageHeading("Send to")
         if (forwards.isNotEmpty()) CopyFromButton { copyingStep = 2 }
         SectionHeader("Address")
         SectionCard {
@@ -706,10 +695,7 @@ private fun AddForwardFlow(
               modifier = Modifier.clickable { sameAddress = false },
               colors = transparentListItem(),
               headlineContent = {
-                InfoTitle(
-                    "Other addresses",
-                    "One or more addresses. Everyone here will get the same email, and each " +
-                        "of them will see the others.")
+                Text("Other addresses")
               },
               trailingContent = { RadioButton(selected = !sameAddress, onClick = null) },
           )
@@ -725,10 +711,7 @@ private fun AddForwardFlow(
         }
       }
       else -> {
-        PageHeading(
-            "Options",
-            "PGP encryption, which SIMs and which messages. All of them are optional, and you " +
-                "can change them later.")
+        PageHeading("Options")
         if (forwards.isNotEmpty()) CopyFromButton { copyingStep = 3 }
         OptionsSections(
             context = context,
@@ -1352,9 +1335,7 @@ private fun OptionsSections(
           ListItem(
               colors = transparentListItem(),
               headlineContent = {
-                InfoTitle(
-                    "SIM cards",
-                    "SMS from all SIMs will be forwarded. Allow SIM access to choose specific SIMs.")
+                Text("SIM cards")
               },
               supportingContent = { Text("All SIMs") },
               trailingContent = { TextButton(onClick = onRequestPhonePermission) { Text("Allow") } },
@@ -1965,34 +1946,23 @@ private fun JourneyScaffold(
 }
 
 @Composable
-private fun PageHeading(title: String, info: String) {
-  Box(Modifier.padding(start = 4.dp, top = 8.dp)) {
-    InfoTitle(title, info, style = MaterialTheme.typography.headlineMedium)
-  }
+private fun PageHeading(title: String) {
+  Text(
+      title,
+      style = MaterialTheme.typography.headlineMedium,
+      modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+  )
 }
 
 @Composable
-internal fun SectionHeader(text: String, info: String? = null) {
-  if (info == null) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp),
-    )
-  } else {
-    // The info button is taller than the text, so less padding keeps the same spacing.
-    Box(Modifier.padding(start = 4.dp, top = 14.dp)) {
-      InfoTitle(
-          text,
-          info,
-          style = MaterialTheme.typography.labelLarge,
-          color = MaterialTheme.colorScheme.primary,
-          fontWeight = FontWeight.SemiBold,
-      )
-    }
-  }
+internal fun SectionHeader(text: String) {
+  Text(
+      text = text,
+      style = MaterialTheme.typography.labelLarge,
+      fontWeight = FontWeight.SemiBold,
+      color = MaterialTheme.colorScheme.primary,
+      modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp),
+  )
 }
 
 @Composable

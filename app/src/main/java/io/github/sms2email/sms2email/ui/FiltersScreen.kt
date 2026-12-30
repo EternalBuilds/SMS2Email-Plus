@@ -555,7 +555,6 @@ private fun RuleEditor(
       ) {
         ConditionCard(
             title = "Sender",
-            hint = "Matches the sender's number or name. Spaces, dashes and country codes like +91 are ignored.",
             condition = sender,
             pending = senderPending,
             onPendingChange = { senderPending = it },
@@ -563,7 +562,6 @@ private fun RuleEditor(
         )
         ConditionCard(
             title = "Message",
-            hint = "Matches the text of the message. Upper and lower case and extra spaces are ignored.",
             condition = body,
             pending = bodyPending,
             onPendingChange = { bodyPending = it },
@@ -573,7 +571,6 @@ private fun RuleEditor(
           CardTitleRow(
               title = "SIM",
               on = sims != null,
-              hint = "Matches messages that arrived on one of the ticked SIMs.",
               onToggle = { on -> sims = if (on) emptyList() else null },
           )
           sims?.let { selected ->
@@ -617,6 +614,12 @@ private fun RuleEditor(
             }
           }
         }
+        // One footer for how matching works, instead of a hint on each card.
+        Footer(
+            "Senders match without spaces, dashes or country codes like +91. Messages match " +
+                "ignoring upper and lower case and extra spaces.",
+            modifier = Modifier.padding(top = 0.dp),
+        )
       }
     }
   }
@@ -632,12 +635,12 @@ private fun RuleEditor(
   }
 }
 
-/** A card's title with its info button and switch. */
+/** A card's title with its switch. */
 @Composable
-private fun CardTitleRow(title: String, on: Boolean, hint: String, onToggle: (Boolean) -> Unit) {
+private fun CardTitleRow(title: String, on: Boolean, onToggle: (Boolean) -> Unit) {
   ListItem(
       colors = transparentListItem(),
-      headlineContent = { InfoTitle(title, hint, style = MaterialTheme.typography.titleMedium) },
+      headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
       trailingContent = { Switch(checked = on, onCheckedChange = onToggle) },
   )
 }
@@ -646,7 +649,6 @@ private fun CardTitleRow(title: String, on: Boolean, hint: String, onToggle: (Bo
 @Composable
 private fun ConditionCard(
     title: String,
-    hint: String,
     condition: TextCondition?,
     pending: String,
     onPendingChange: (String) -> Unit,
@@ -656,7 +658,6 @@ private fun ConditionCard(
     CardTitleRow(
         title = title,
         on = condition != null,
-        hint = hint,
         onToggle = { on ->
           onPendingChange("")
           onChange(if (on) TextCondition() else null)

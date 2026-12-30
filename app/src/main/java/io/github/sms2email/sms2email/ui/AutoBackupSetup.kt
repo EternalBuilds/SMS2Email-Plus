@@ -212,10 +212,7 @@ internal fun AutoBackupSetup(
                   .padding(horizontal = 16.dp)
                   .padding(bottom = 16.dp),
       ) {
-        SectionHeader(
-            "Schedule",
-            "Android will run each backup around the chosen time, sometimes a little later to " +
-                "save battery.")
+        SectionHeader("Schedule")
         SectionCard {
           Column(
               modifier = Modifier.padding(16.dp),
@@ -261,10 +258,9 @@ internal fun AutoBackupSetup(
           )
         }
 
-        SectionHeader(
-            "Folder",
-            "The folder on this phone where the backup files will be saved. Android will ask " +
-                "you to allow access to it.")
+        Footer("Android will run each backup around this time, sometimes a little later to save battery.")
+
+        SectionHeader("Folder")
         SectionCard {
           ListItem(
               modifier = Modifier.clickable { pickFolder.launch(null) },
@@ -277,10 +273,7 @@ internal fun AutoBackupSetup(
           )
         }
 
-        SectionHeader(
-            "Password",
-            "With a password, the backups will be encrypted and include app passwords. You'll " +
-                "need the password to import them.")
+        SectionHeader("Password")
         SectionCard {
           ListItem(
               modifier = Modifier.clickable { protect = !protect },
