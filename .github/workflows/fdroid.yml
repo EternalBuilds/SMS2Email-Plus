@@ -15,12 +15,12 @@ permissions: {}
 
 jobs:
   dispatch:
-    if: github.repository == 'SMS2EmailPlus/SMS2Email-Plus' && !github.event.release.prerelease
+    if: (github.repository == 'SMS2EmailPlus/SMS2Email-Plus' || github.repository == 'EternalBuilds/SMS2Email-Plus') && !github.event.release.prerelease
     runs-on: ubuntu-24.04
     steps:
       - name: Start the F-Droid repo workflow
         env:
-          # Fine-grained token with "Actions: read and write" on SMS2EmailPlus/FDroid only.
+          # Fine-grained token with "Actions: read and write" on the org's FDroid repo only.
           GH_TOKEN: ${{ secrets.FDROID_DISPATCH_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: gh workflow run publish.yml --repo SMS2EmailPlus/FDroid -f tag="$TAG"
+        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY_OWNER/FDroid" -f tag="$TAG"
