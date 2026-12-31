@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -76,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,6 +92,8 @@ import io.github.eternalbuilds.kit.ui.CountField
 import io.github.eternalbuilds.kit.ui.DateRangeChip
 import io.github.eternalbuilds.kit.ui.ErrorText
 import io.github.eternalbuilds.kit.ui.FilterChipRow
+import io.github.eternalbuilds.kit.ui.ListGroupHeader
+import io.github.eternalbuilds.kit.ui.SelectableRow
 import io.github.eternalbuilds.kit.ui.Footer
 import io.github.eternalbuilds.kit.ui.MultiChoiceChip
 import io.github.eternalbuilds.kit.ui.ResultCount
@@ -248,7 +252,6 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onOpenS
                 actions = {
                   IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, contentDescription = "SMS log settings") }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = pageBackground()),
             )
           }
         }
@@ -292,7 +295,6 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onOpenS
               }
         }
       },
-      containerColor = pageBackground(),
   ) { padding ->
     // Off and nothing kept from before: the whole page says so, with the way to turn it on.
     if (!state.log.isOn && state.entries.isEmpty()) {
@@ -321,114 +323,99 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onOpenS
       }
       return@Scaffold
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
-        contentPadding = PaddingValues(bottom = 24.dp),
-    ) {
+    // The banner and the filters stay pinned at the top, like AudioRecords; only the list scrolls.
+    Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
       // Off, but SMS kept from before are still here.
       if (!state.log.isOn) {
-        item(key = "off", contentType = "off") {
-          Banner(
-              BannerTone.NEUTRAL,
-              "SMS logging is off",
-              "New SMS aren't kept.",
-              modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-              action = "Settings",
-              onAction = onOpenSettings,
-          )
-        }
+        Banner(
+            BannerTone.WARN,
+            "SMS logging is off",
+            "New SMS aren't kept.",
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+            action = "Settings",
+            onAction = onOpenSettings,
+        )
       }
-      item(key = "filters", contentType = "filters") {
-        Column(Modifier.padding(horizontal = 16.dp)) {
-          SearchBox(filter.text, { t -> vm.changeFilter { it.copy(text = t) } }, "Search SMS")
-          FilterChipRow {
-            SortChip(sort, LogSort.entries, { sortLabel(it) }, vm::changeSort)
-            DateRangeChip(filter.fromDate, filter.toDate) { from, to -> vm.changeFilter { it.copy(fromDate = from, toDate = to) } }
-            TimeRangeChip(filter.fromTime, filter.toTime) { from, to -> vm.changeFilter { it.copy(fromTime = from, toTime = to) } }
-            if (sims.size > 1) {
-              MultiChoiceChip(
-                  label = "SIM",
-                  icon = Icons.Outlined.SimCard,
-                  choices = sims.map { ChipChoice(it, "SIM ${it + 1}") },
-                  selected = filter.sims,
-                  manyLabel = { "$it SIMs" },
-                  onChange = { slots -> vm.changeFilter { it.copy(sims = slots) } },
-              )
-            }
+      Column(Modifier.padding(horizontal = 16.dp)) {
+        SearchBox(filter.text, { t -> vm.changeFilter { it.copy(text = t) } }, "Search SMS")
+        FilterChipRow {
+          SortChip(sort, LogSort.entries, { sortLabel(it) }, vm::changeSort)
+          DateRangeChip(filter.fromDate, filter.toDate) { from, to -> vm.changeFilter { it.copy(fromDate = from, toDate = to) } }
+          TimeRangeChip(filter.fromTime, filter.toTime) { from, to -> vm.changeFilter { it.copy(fromTime = from, toTime = to) } }
+          if (sims.size > 1) {
+            MultiChoiceChip(
+                label = "SIM",
+                icon = Icons.Outlined.SimCard,
+                choices = sims.map { ChipChoice(it, "SIM ${it + 1}") },
+                selected = filter.sims,
+                manyLabel = { "$it SIMs" },
+                onChange = { slots -> vm.changeFilter { it.copy(sims = slots) } },
+            )
           }
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (option in listOf(null, Outcome.FAILED, Outcome.SKIPPED, Outcome.SENT)) {
-              val count = if (option == null) narrowed.size else narrowed.count { it.state == option }
-              FilterChip(
-                  selected = filter.state == option,
-                  onClick = { vm.changeFilter { it.copy(state = option) } },
-                  label = { Text("${stateName(option)} $count") },
-              )
-            }
-          }
-          ResultCount(
-              when {
-                state.entries.isEmpty() -> ""
-                filter.isEmpty && filter.state == null -> "${state.entries.size} SMS"
-                else -> "${shown.size} of ${state.entries.size}"
-              })
         }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          for (option in listOf(null, Outcome.FAILED, Outcome.SKIPPED, Outcome.SENT)) {
+            val count = if (option == null) narrowed.size else narrowed.count { it.state == option }
+            FilterChip(
+                selected = filter.state == option,
+                onClick = { vm.changeFilter { it.copy(state = option) } },
+                label = { Text("${stateName(option)} $count") },
+            )
+          }
+        }
+        ResultCount(
+            when {
+              state.entries.isEmpty() -> ""
+              filter.isEmpty && filter.state == null -> "${state.entries.size} SMS"
+              else -> "${shown.size} of ${state.entries.size}"
+            })
       }
       if (shown.isEmpty()) {
-        item(key = "empty", contentType = "empty") {
-          Footer(
-              when {
-                state.entries.isEmpty() -> "No SMS logged yet."
-                else -> "No SMS match these filters."
-              },
-              Modifier.padding(horizontal = 16.dp),
-          )
-        }
+        Footer(
+            if (state.entries.isEmpty()) "No SMS logged yet." else "No SMS match these filters.",
+            Modifier.padding(horizontal = 16.dp),
+        )
       }
-      // By day for the date orders, by sender for the sender orders; each group in its own card.
+      // By day for the date orders, by sender for the sender orders, under sticky headings, with
+      // the kit's rows: the same list as AudioRecords' library.
       val bySender = sort == LogSort.SENDER_AZ || sort == LogSort.SENDER_ZA
       val groups =
           if (bySender) shown.groupBy { it.sender }.map { (k, v) -> "s:$k" to (k to v) }
           else shown.groupBy { zoned(it.receivedAt).toLocalDate() }.map { (d, v) -> "d:$d" to (formatDayHeading(context, d) to v) }
-      for ((key, group) in groups) {
-        val (heading, entries) = group
-        item(key = key, contentType = "group") {
-          Column(Modifier.padding(horizontal = 16.dp)) {
-            SectionHeader("$heading · ${entries.size}")
-            SectionCard {
-              entries.forEachIndexed { i, entry ->
-                if (i > 0) RowDivider()
-                val isSelected = entry.id in selected
-                val at = zoned(entry.receivedAt)
-                ListItem(
-                    modifier =
-                        Modifier.combinedClickable(
-                            onClick = { if (selecting) vm.toggle(entry.id) else onOpenEntry(entry.id) },
-                            onLongClick = { vm.toggle(entry.id) },
-                        ),
-                    colors =
-                        if (isSelected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                        else transparentListItem(),
-                    leadingContent = { OutcomeIcon(entry.state, isSelected) },
-                    headlineContent = { Text(entry.sender, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = {
-                      Column {
-                        Text(entry.body.replace('\n', ' '), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val line = stateLine(entry, state.forwards)
-                        if (entry.state == Outcome.FAILED) ErrorText(line, topPadding = 2.dp) else Text(line)
-                      }
-                    },
-                    trailingContent = {
-                      Text(
-                          // Grouped by sender, the day isn't in the heading, so the row shows it.
-                          if (bySender) formatMediumDate(at.toLocalDate()) + "\n" + formatTimeOfDay(context, at.toLocalTime())
-                          else formatTimeOfDay(context, at.toLocalTime()),
-                          style = MaterialTheme.typography.labelMedium,
-                      )
-                    },
-                )
-              }
-            }
+      LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        for ((key, group) in groups) {
+          val (heading, entries) = group
+          stickyHeader(key = key, contentType = "header") { ListGroupHeader(heading, "${entries.size}") }
+          items(entries, key = { it.id }, contentType = { "sms" }) { entry ->
+            val at = zoned(entry.receivedAt)
+            val (icon, bg, fg) = outcomeLook(entry.state)
+            SelectableRow(
+                icon = icon,
+                iconBackground = bg,
+                iconTint = fg,
+                selected = entry.id in selected,
+                selecting = selecting,
+                onClick = { onOpenEntry(entry.id) },
+                onToggle = { vm.toggle(entry.id) },
+                clickLabel = "Open",
+                selectLabel = "Select",
+                headline = { Text(entry.sender, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium) },
+                supporting = {
+                  Column {
+                    Text(entry.body.replace('\n', ' '), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val line = stateLine(entry, state.forwards)
+                    if (entry.state == Outcome.FAILED) ErrorText(line, topPadding = 2.dp) else Text(line)
+                  }
+                },
+                trailing = {
+                  Text(
+                      // Grouped by sender, the day isn't in the heading, so the row shows it.
+                      if (bySender) formatMediumDate(at.toLocalDate()) + "\n" + formatTimeOfDay(context, at.toLocalTime())
+                      else formatTimeOfDay(context, at.toLocalTime()),
+                      style = MaterialTheme.typography.labelMedium,
+                  )
+                },
+            )
           }
         }
       }
@@ -530,8 +517,8 @@ internal fun LogEntryPage(id: String, onBack: () -> Unit) {
             colors = transparentListItem(),
             overlineContent = { Text(forwardName(r.forwardId, state.forwards) ?: "Removed forward") },
             headlineContent = { Text(r.label.ifBlank { "No address" }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            // A mark only; the error or the reason opens from it.
-            trailingContent = { ResultMark(r) { shownResult = r.forwardId } },
+            // A mark only, on the left so the marks line up; the error or the reason opens from it.
+            leadingContent = { ResultMark(r) { shownResult = r.forwardId } },
         )
       }
     }
@@ -546,11 +533,10 @@ internal fun LogEntryPage(id: String, onBack: () -> Unit) {
     if (r == null) {
       shownResult = null
     } else {
-      val name = forwardName(r.forwardId, state.forwards) ?: "The forward"
+      // Just what happened, such as "Exclude rule 1 matched" or the mail server's error.
       AlertDialog(
           onDismissRequest = { shownResult = null },
           icon = { Icon(outcomeLook(r.outcome).first, contentDescription = null) },
-          title = { Text(if (r.outcome == Outcome.FAILED) "$name couldn't send it" else "$name skipped it") },
           text = { SelectionContainer { Text(r.detail.ifBlank { if (r.outcome == Outcome.FAILED) "Unknown error" else "Its settings left it out" }) } },
           confirmButton = { TextButton(onClick = { shownResult = null }) { Text("Close") } },
       )
@@ -582,7 +568,10 @@ internal fun LogEntryPage(id: String, onBack: () -> Unit) {
 @Composable
 private fun ResultMark(r: ForwardResult, onOpen: () -> Unit) {
   when (r.outcome) {
-    Outcome.SENT -> Icon(Icons.Outlined.CheckCircle, contentDescription = "Sent", tint = MaterialTheme.colorScheme.primary)
+    Outcome.SENT ->
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+          Icon(Icons.Outlined.CheckCircle, contentDescription = "Sent", tint = MaterialTheme.colorScheme.primary)
+        }
     Outcome.FAILED ->
         IconButton(onClick = onOpen) {
           Icon(Icons.Outlined.ErrorOutline, contentDescription = "Failed, show the error", tint = MaterialTheme.colorScheme.error)
@@ -779,7 +768,6 @@ internal fun LogSettingsPage(onBack: () -> Unit) {
                 t.toIntOrNull()?.takeIf { it in 1..MAX_LOG_DAYS }?.let { n -> vm.change { it.copy(keepDays = n) } }
               },
               range = 1..MAX_LOG_DAYS,
-              unit = if (days == 1) "day" else "days",
               isError = daysError,
           )
           if (daysError) ErrorText("From 1 to $MAX_LOG_DAYS days.")

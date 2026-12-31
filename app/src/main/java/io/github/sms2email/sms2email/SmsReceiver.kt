@@ -22,7 +22,8 @@ class SmsReceiver : BroadcastReceiver() {
       try {
         sendSms(context.applicationContext, event)
       } catch (_: Throwable) {
-        notifySmsForwarding(context, event, 0, 0)
+        // Something broke before any forward could report: a plain failure.
+        notifySmsForwarding(context, event, failedOn = listOf("SMS2Email+"), forwardCount = 1)
       } finally {
         runCatching { notifyIfCompanionLost(context.applicationContext) }
         pendingResult.finish()

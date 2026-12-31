@@ -34,7 +34,10 @@ suspend fun sendSms(context: Context, event: SmsEvent): Int {
   val successful = results.count { it.outcome == Outcome.SENT }
   // Skipped on purpose by every forward's SIM choice or filters: no notification.
   if (attempted == 0 && results.isNotEmpty()) return 0
-  notifySmsForwarding(appContext, event, successful, attempted, canResend = logged && entry.state == Outcome.FAILED)
+  // "Forward 2", by its place on the home page, the same as in the SMS log.
+  val failedOn =
+      results.filter { it.outcome == Outcome.FAILED }.map { r -> "Forward ${config.emails.indexOfFirst { it.id == r.forwardId } + 1}" }
+  notifySmsForwarding(appContext, event, failedOn, results.size, canResend = logged && entry.state == Outcome.FAILED)
   return successful
 }
 

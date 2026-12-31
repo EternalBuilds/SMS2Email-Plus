@@ -22,35 +22,41 @@ fun createNotificationChannel(context: Context) {
   notificationManager.createNotificationChannel(channel)
 }
 
+/**
+ * How a new SMS went, in plain words: "SMS from HDFCBK forwarded", or "Couldn't forward SMS from
+ * HDFCBK" with the forwards it failed on, named only when there is more than one forward.
+ * [failedOn] are those names, such as "Forward 2"; empty with [forwardCount] 0 means no forward
+ * was on.
+ */
 fun notifySmsForwarding(
     context: Context,
     event: io.github.sms2email.sms2email.send.SmsEvent,
-    successfulOutputs: Int,
-    totalOutputs: Int,
-    /** Shows a Resend button, for an SMS the message log kept because a forward failed. */
+    failedOn: List<String>,
+    forwardCount: Int,
+    /** Shows a Resend button, for an SMS the SMS log kept because a forward failed. */
     canResend: Boolean = false,
 ) {
-  val succeeded = successfulOutputs > 0
-  val noOutputs = totalOutputs == 0
+  val failed = failedOn.isNotEmpty()
   notify(
       context,
       notificationId(event.id),
       when {
-        noOutputs -> "SMS received"
-        succeeded -> "SMS from ${event.sender} transferred ($successfulOutputs/$totalOutputs)"
-        else -> "SMS forwarding failed"
+        forwardCount == 0 -> "SMS from ${event.sender} not forwarded"
+        failed -> "Couldn't forward SMS from ${event.sender}"
+        else -> "SMS from ${event.sender} forwarded"
       },
       when {
-        noOutputs -> "No enabled configured output accepts this SMS."
-        succeeded -> event.body.take(120)
-        else -> "$successfulOutputs of $totalOutputs active output(s) succeeded."
+        forwardCount == 0 -> "No forward is on."
+        failed && forwardCount > 1 -> "Failed on " + failedOn.joinToString(", ")
+        failed -> if (canResend) "You can resend it from the SMS log." else "Check the account's settings."
+        else -> event.body.take(120)
       },
       when {
-        noOutputs -> android.R.drawable.ic_dialog_info
-        succeeded -> android.R.drawable.ic_dialog_email
-        else -> android.R.drawable.ic_dialog_alert
+        forwardCount == 0 -> android.R.drawable.ic_dialog_info
+        failed -> android.R.drawable.ic_dialog_alert
+        else -> android.R.drawable.ic_dialog_email
       },
-      action = if (canResend && successfulOutputs < totalOutputs) resendAction(context, event.id) else null,
+      action = if (canResend && failed) resendAction(context, event.id) else null,
   )
 }
 
