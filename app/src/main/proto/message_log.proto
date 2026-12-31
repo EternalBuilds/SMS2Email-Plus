@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+option java_package = "io.github.sms2email.sms2email";
+option java_multiple_files = true;
+option java_outer_classname = "MessageLogProto";
+
+// The message log (see log/MessageLog.kt), in its own file so the settings stay small. Each
+// SMS's sender and text are AES-256-GCM encrypted with the Android Keystore key, like app
+// passwords; the rest is what the log page shows without decrypting everything.
+message MessageLogFile {
+  repeated LoggedSmsProto entries = 1;
+}
+
+enum ForwardOutcomeProto {
+  FORWARD_OUTCOME_UNKNOWN = 0;
+  FORWARD_OUTCOME_SENT = 1;
+  FORWARD_OUTCOME_SKIPPED = 2;
+  FORWARD_OUTCOME_FAILED = 3;
+}
+
+message ForwardResultProto {
+  string forward_id = 1;
+  // The forward's recipients when it ran, so the result still reads well after the forward
+  // is changed or removed.
+  string label = 2;
+  ForwardOutcomeProto outcome = 3;
+  // Why it was skipped, or the error it failed with.
+  string detail = 4;
+  int64 at = 5;
+}
+
+message LoggedSmsProto {
+  string id = 1;
+  // {"sender": …, "body": …} as JSON, encrypted (see SecretCipher.kt).
+  bytes content_encrypted = 2;
+  int64 received_at = 3;
+  // -1 when unknown.
+  int32 subscription_id = 4;
+  int32 slot_index = 5;
+  repeated ForwardResultProto results = 6;
+  // When it was last resent; 0 if never.
+  int64 resent_at = 7;
+}

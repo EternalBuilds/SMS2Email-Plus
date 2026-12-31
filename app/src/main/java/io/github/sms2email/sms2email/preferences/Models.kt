@@ -96,7 +96,23 @@ data class MessageFilters(
 data class AppConfig(
     val emails: List<EmailPreference> = emptyList(),
     val backup: BackupSettings = BackupSettings(),
+    val log: LogSettings = LogSettings(),
 )
+
+const val DEFAULT_LOG_DAYS = 30
+const val MAX_LOG_DAYS = 3650
+
+/** Which SMS the message log keeps, and for how long. Failed ones only, by default. */
+data class LogSettings(
+    val keepSent: Boolean = false,
+    val keepSkipped: Boolean = false,
+    val keepFailed: Boolean = true,
+    /** 0 means forever. */
+    val keepDays: Int = DEFAULT_LOG_DAYS,
+) {
+  val isOn: Boolean
+    get() = keepSent || keepSkipped || keepFailed
+}
 
 enum class BackupFrequency {
   DAILY,
@@ -123,6 +139,8 @@ data class BackupSettings(
     val lastRunAt: Long = 0L,
     val lastOk: Boolean = true,
     val lastMessage: String = "",
+    /** Whether the message log is saved in the backups too. */
+    val includeMessages: Boolean = false,
 )
 
 data class AvailableSim(

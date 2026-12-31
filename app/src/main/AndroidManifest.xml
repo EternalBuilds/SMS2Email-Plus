@@ -68,6 +68,10 @@
                 android:value="androidx.startup"
                 tools:node="remove" />
         </provider>
+        <!-- The Resend button on a failure notification; only this app's notifications start it. -->
+        <receiver
+            android:name=".ResendReceiver"
+            android:exported="false" />
         <receiver
             android:name=".SmsReceiver"
             android:exported="true"

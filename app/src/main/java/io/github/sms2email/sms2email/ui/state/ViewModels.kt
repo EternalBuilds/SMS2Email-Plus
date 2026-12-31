@@ -16,7 +16,12 @@ import io.github.sms2email.sms2email.data.SettingsRepository
 import io.github.sms2email.sms2email.preferences.AppConfig
 import io.github.sms2email.sms2email.preferences.AvailableSim
 import io.github.sms2email.sms2email.preferences.BackupSettings
+import io.github.sms2email.sms2email.log.LogCounts
+import io.github.sms2email.sms2email.log.LoggedSms
+import io.github.sms2email.sms2email.log.ResendOptions
+import io.github.sms2email.sms2email.log.counts
 import io.github.sms2email.sms2email.preferences.EmailPreference
+import io.github.sms2email.sms2email.preferences.LogSettings
 import io.github.sms2email.sms2email.preferences.SenderAccount
 import io.github.sms2email.sms2email.preferences.senderAccounts
 import io.github.sms2email.sms2email.preferences.senderKey
@@ -28,6 +33,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------------------------------------
@@ -90,11 +96,17 @@ class AppViewModel(private val settings: SettingsRepository) : ViewModel() {
   }
 }
 
-data class HomeUiState(val config: AppConfig, val senders: List<SenderAccount>)
+data class HomeUiState(
+    val config: AppConfig,
+    val senders: List<SenderAccount>,
+    /** How many SMS the message log holds in each state. */
+    val log: LogCounts = LogCounts(),
+)
 
 class HomeViewModel(private val settings: SettingsRepository) : ViewModel() {
   val state: StateFlow<HomeUiState?> =
-      settings.config.map { HomeUiState(it, senderAccounts(it.emails)) }.stateIn(this, null)
+      combine(settings.config, settings.messageLog) { c, log -> HomeUiState(c, senderAccounts(c.emails), log.counts()) }
+          .stateIn(this, null)
 
   private val _folderWritable = MutableStateFlow(true)
   /** Whether automatic backups can still write to their folder. */
@@ -223,6 +235,74 @@ class BackupSetupViewModel(private val settings: SettingsRepository) : ViewModel
   }
 }
 
+/** Which SMS the message log keeps, for the Settings page. */
+class LogSettingsViewModel(private val settings: SettingsRepository) : ViewModel() {
+  val log: StateFlow<LogSettings?> = settings.config.map { it.log }.stateIn(this, null)
+
+  val counts: StateFlow<LogCounts> = settings.messageLog.map { it.counts() }.stateIn(this, LogCounts())
+
+  fun change(transform: (LogSettings) -> LogSettings) {
+    viewModelScope.launch { settings.updateLogSettings(transform) }
+  }
+}
+
+/**
+ * The message log page and an SMS's own page: the entries, the current forwards to resend to,
+ * and resending and removing. The selection lives here so it survives rotation.
+ */
+class MessageLogViewModel(private val settings: SettingsRepository) : MessageViewModel() {
+  data class UiState(val entries: List<LoggedSms>, val forwards: List<EmailPreference>, val log: LogSettings)
+
+  /** Null while loading. */
+  val state: StateFlow<UiState?> =
+      combine(settings.messageLog, settings.config) { log, c -> UiState(log, c.emails, c.log) }.stateIn(this, null)
+
+  private val _selected = MutableStateFlow<Set<String>>(emptySet())
+  val selected: StateFlow<Set<String>> = _selected.asStateFlow()
+
+  private val _resending = MutableStateFlow(false)
+  val resending: StateFlow<Boolean> = _resending.asStateFlow()
+
+  fun toggle(id: String) {
+    _selected.value = _selected.value.let { if (id in it) it - id else it + id }
+  }
+
+  fun select(ids: Collection<String>) {
+    _selected.value = ids.toSet()
+  }
+
+  fun clearSelection() {
+    _selected.value = emptySet()
+  }
+
+  fun resend(ids: Collection<String>, options: ResendOptions) {
+    if (ids.isEmpty() || options.isEmpty) return
+    _resending.value = true
+    viewModelScope.launch {
+      val result = runCatching { settings.resend(ids, options) }
+      _resending.value = false
+      clearSelection()
+      show(result.fold({ it.describe() }, { it.sendingFailed() }))
+    }
+  }
+
+  fun remove(ids: Set<String>) {
+    viewModelScope.launch {
+      settings.removeFromLog(ids)
+      clearSelection()
+      show(if (ids.size == 1) "Removed from the log" else "Removed ${ids.size} SMS from the log")
+    }
+  }
+
+  fun clear() {
+    viewModelScope.launch {
+      settings.clearLog()
+      clearSelection()
+      show("Message log cleared")
+    }
+  }
+}
+
 /** Where an import is: asking for the file's password, or showing what the file holds. */
 sealed interface ImportStep {
   data class NeedsPassword(val file: BackupFile.Encrypted, val error: String? = null) : ImportStep
@@ -244,9 +324,9 @@ class BackupViewModel(private val settings: SettingsRepository) : MessageViewMod
   private val _imported = MutableStateFlow<ImportResult?>(null)
   val imported: StateFlow<ImportResult?> = _imported.asStateFlow()
 
-  // The export waits here while the user picks where to save it. It can hold app passwords, so
-  // it is never written to saved state.
-  private var pendingExport: String? = null
+  // The export is prepared here while the user picks where to save it. It can hold app
+  // passwords and SMS, so it is never written to saved state.
+  private var pendingExport: kotlinx.coroutines.Deferred<String>? = null
 
   fun changeBackup(transform: (BackupSettings) -> BackupSettings) {
     viewModelScope.launch { settings.updateBackupSettings(transform) }
@@ -258,17 +338,22 @@ class BackupViewModel(private val settings: SettingsRepository) : MessageViewMod
   }
 
   /** Prepares the file; then the screen asks where to save it and calls [saveExport]. */
-  fun prepareExport(password: String, includeAppPasswords: Boolean) {
+  fun prepareExport(password: String, includeAppPasswords: Boolean, includeMessages: Boolean = false) {
     val current = config.value ?: return
-    pendingExport = settings.exportText(current, password, includeAppPasswords)
+    pendingExport?.cancel()
+    pendingExport =
+        viewModelScope.async { settings.exportText(current, password, includeAppPasswords, includeMessages) }
   }
 
   fun saveExport(uri: Uri?) {
     val text = pendingExport
     pendingExport = null
-    if (uri == null || text == null) return
+    if (uri == null || text == null) {
+      text?.cancel()
+      return
+    }
     viewModelScope.launch {
-      val ok = runCatching { settings.writeFile(uri, text) }.isSuccess
+      val ok = runCatching { settings.writeFile(uri, text.await()) }.isSuccess
       show(if (ok) "Backup saved" else "Could not save the backup")
     }
   }

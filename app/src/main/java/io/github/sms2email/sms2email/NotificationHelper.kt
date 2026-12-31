@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import androidx.core.app.NotificationCompat
 
 const val NOTIFICATION_CHANNEL_ID = "sms2email_notifications"
@@ -26,6 +27,8 @@ fun notifySmsForwarding(
     event: io.github.sms2email.sms2email.send.SmsEvent,
     successfulOutputs: Int,
     totalOutputs: Int,
+    /** Shows a Resend button, for an SMS the message log kept because a forward failed. */
+    canResend: Boolean = false,
 ) {
   val succeeded = successfulOutputs > 0
   val noOutputs = totalOutputs == 0
@@ -47,7 +50,34 @@ fun notifySmsForwarding(
         succeeded -> android.R.drawable.ic_dialog_email
         else -> android.R.drawable.ic_dialog_alert
       },
+      action = if (canResend && successfulOutputs < totalOutputs) resendAction(context, event.id) else null,
   )
+}
+
+/** After the notification's Resend: how it went, in the same notification. */
+fun notifyResent(context: Context, eventId: String, summary: io.github.sms2email.sms2email.log.ResendSummary) {
+  val ok = summary.failed == 0 && summary.noTarget == 0
+  notify(
+      context,
+      notificationId(eventId),
+      if (ok) "SMS resent" else "Resending failed",
+      summary.describe(),
+      if (ok) android.R.drawable.ic_dialog_email else android.R.drawable.ic_dialog_alert,
+      action = if (summary.failed > 0) resendAction(context, eventId) else null,
+  )
+}
+
+/**
+ * Resend, on the failure notification: sends the SMS again to the forwards it failed on, with
+ * their current settings. The intent goes to this app's own receiver only, which isn't exported.
+ */
+private fun resendAction(context: Context, eventId: String): NotificationCompat.Action {
+  val intent =
+      Intent(context, ResendReceiver::class.java).setAction(ResendReceiver.ACTION).putExtra(ResendReceiver.EXTRA_ID, eventId)
+  val pending =
+      PendingIntent.getBroadcast(
+          context, notificationId(eventId), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  return NotificationCompat.Action.Builder(0, "Resend", pending).build()
 }
 
 internal fun notify(
@@ -57,6 +87,7 @@ internal fun notify(
     text: String,
     icon: Int,
     contentIntent: PendingIntent? = null,
+    action: NotificationCompat.Action? = null,
 ) {
   runCatching {
     createNotificationChannel(context)
@@ -79,6 +110,7 @@ internal fun notify(
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(lockScreenVersion)
             .apply { contentIntent?.let(::setContentIntent) }
+            .apply { action?.let(::addAction) }
             .build(),
     )
   }

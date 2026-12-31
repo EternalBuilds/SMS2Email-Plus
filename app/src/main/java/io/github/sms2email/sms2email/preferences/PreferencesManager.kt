@@ -13,6 +13,7 @@ import io.github.sms2email.sms2email.EmailPreference as EmailProto
 import io.github.sms2email.sms2email.FilterMatchType
 import io.github.sms2email.sms2email.FilterRule as RuleProto
 import io.github.sms2email.sms2email.InputPreference as InputProto
+import io.github.sms2email.sms2email.LogSettings as LogProto
 import io.github.sms2email.sms2email.SimCondition as SimConditionProto
 import io.github.sms2email.sms2email.TextCondition as TextConditionProto
 import io.github.sms2email.sms2email.PgpMode
@@ -69,6 +70,7 @@ fun configFlow(context: Context): Flow<AppConfig> =
       AppConfig(
           emails = prefs.emailsList.map { it.toModel() },
           backup = if (prefs.hasBackup()) prefs.backup.toModel() else BackupSettings(),
+          log = if (prefs.hasLog()) prefs.log.toModel() else LogSettings(),
       )
     }
 
@@ -127,6 +129,28 @@ suspend fun updateBackup(context: Context, transform: (BackupSettings) -> Backup
       val current = if (prefs.hasBackup()) prefs.backup.toModel() else BackupSettings()
       prefs.toBuilder().setBackup(transform(current).toProto()).build()
     }
+
+suspend fun updateLogSettings(context: Context, transform: (LogSettings) -> LogSettings) =
+    update(context) { prefs ->
+      val current = if (prefs.hasLog()) prefs.log.toModel() else LogSettings()
+      prefs.toBuilder().setLog(transform(current).toProto()).build()
+    }
+
+private fun LogProto.toModel() =
+    LogSettings(
+        keepSent = keepSent,
+        keepSkipped = keepSkipped,
+        keepFailed = keepFailed,
+        keepDays = keepDays.coerceIn(0, MAX_LOG_DAYS),
+    )
+
+private fun LogSettings.toProto(): LogProto =
+    LogProto.newBuilder()
+        .setKeepSent(keepSent)
+        .setKeepSkipped(keepSkipped)
+        .setKeepFailed(keepFailed)
+        .setKeepDays(keepDays)
+        .build()
 
 suspend fun addEmail(context: Context, email: EmailPreference) =
     update(context) { it.toBuilder().addEmails(email.toProto()).build() }
@@ -256,6 +280,7 @@ private fun BackupProto.toModel() =
         lastRunAt = lastRunAt,
         lastOk = lastOk,
         lastMessage = lastMessage,
+        includeMessages = includeMessages,
     )
 
 private fun BackupSettings.toProto(): BackupProto =
@@ -280,6 +305,7 @@ private fun BackupSettings.toProto(): BackupProto =
         .setLastRunAt(lastRunAt)
         .setLastOk(lastOk)
         .setLastMessage(lastMessage)
+        .setIncludeMessages(includeMessages)
         .build()
 
 private fun RuleProto.toModel() =

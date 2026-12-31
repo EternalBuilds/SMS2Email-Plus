@@ -9,6 +9,10 @@ import io.github.sms2email.sms2email.data.SettingsRepository
 import io.github.sms2email.sms2email.preferences.AppConfig
 import io.github.sms2email.sms2email.preferences.AvailableSim
 import io.github.sms2email.sms2email.preferences.BackupSettings
+import io.github.sms2email.sms2email.preferences.LogSettings
+import io.github.sms2email.sms2email.log.LoggedSms
+import io.github.sms2email.sms2email.log.ResendOptions
+import io.github.sms2email.sms2email.log.ResendSummary
 import io.github.sms2email.sms2email.preferences.EmailPreference
 import io.github.sms2email.sms2email.preferences.senderKey
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,8 +64,25 @@ class FakeSettingsRepository(initial: AppConfig = AppConfig()) : SettingsReposit
 
   override fun canWriteFolder(uri: String) = uri in writableFolders
 
-  override fun exportText(config: AppConfig, password: String, includeAppPasswords: Boolean) =
-      "export:${config.emails.size}:$password:$includeAppPasswords"
+  override suspend fun exportText(config: AppConfig, password: String, includeAppPasswords: Boolean, includeMessages: Boolean) =
+      "export:${config.emails.size}:$password:$includeAppPasswords:$includeMessages"
+
+  override suspend fun updateLogSettings(transform: (LogSettings) -> LogSettings) =
+      config.update { it.copy(log = transform(it.log)) }
+
+  override val messageLog = MutableStateFlow<List<LoggedSms>>(emptyList())
+  val resends = mutableListOf<Pair<Collection<String>, ResendOptions>>()
+
+  override suspend fun resend(ids: Collection<String>, options: ResendOptions): ResendSummary {
+    resends += ids to options
+    return ResendSummary(sms = ids.size, sent = ids.size)
+  }
+
+  override suspend fun removeFromLog(ids: Set<String>) = messageLog.update { it.filter { e -> e.id !in ids } }
+
+  override suspend fun clearLog() {
+    messageLog.value = emptyList()
+  }
 
   override suspend fun writeFile(uri: Uri, text: String) = throw UnsupportedOperationException()
 

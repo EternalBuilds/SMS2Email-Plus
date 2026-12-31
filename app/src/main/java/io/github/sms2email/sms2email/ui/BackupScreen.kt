@@ -107,9 +107,10 @@ private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -
 }
 
 @Composable
-internal fun SettingsPage(onOpenBackup: () -> Unit, onBack: () -> Unit) {
+internal fun SettingsPage(onOpenBackup: () -> Unit, onOpenLog: () -> Unit, onBack: () -> Unit) {
   val context = LocalContext.current
   SubPage("Settings", onBack) {
+    LogSettingsSection(onOpenLog)
     SectionHeader("Data")
     SectionCard {
       ListItem(
@@ -224,9 +225,9 @@ internal fun BackupPage(onOpenSetup: () -> Unit, onBack: () -> Unit) {
         initialPassword = "",
         initialInclude = false,
         onDismiss = { exporting = false },
-    ) { password, include ->
+    ) { password, include, messages ->
       exporting = false
-      vm.prepareExport(password, include)
+      vm.prepareExport(password, include, messages)
       saveFile.launch(backupFileName(LocalDateTime.now()))
     }
   }
@@ -341,12 +342,13 @@ private fun ProtectionDialog(
     initialPassword: String,
     initialInclude: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (password: String, includeAppPasswords: Boolean) -> Unit,
+    onConfirm: (password: String, includeAppPasswords: Boolean, includeMessages: Boolean) -> Unit,
 ) {
   var protect by rememberSaveable { mutableStateOf(initialPassword.isNotEmpty() || !initialInclude) }
   var password by rememberSaveable { mutableStateOf(initialPassword) }
   var confirm by rememberSaveable { mutableStateOf(initialPassword) }
   var include by rememberSaveable { mutableStateOf(initialInclude) }
+  var messages by rememberSaveable { mutableStateOf(false) }
   val tooShort = protect && password.length < MIN_BACKUP_PASSWORD_LENGTH
   val mismatch = protect && password != confirm
   ModernDialog(
@@ -358,7 +360,7 @@ private fun ProtectionDialog(
       onDismiss = onDismiss,
       actions = {
         DialogButtons("Cancel", onDismiss, confirmLabel, confirmEnabled = !tooShort && !mismatch) {
-          if (protect) onConfirm(password, false) else onConfirm("", include)
+          if (protect) onConfirm(password, false, messages) else onConfirm("", include, messages)
         }
       },
   ) {
@@ -394,6 +396,43 @@ private fun ProtectionDialog(
           else "After an import, you'll have to enter each account's app password again. Including them is risky.",
       )
     }
+    MessagesLine(messages, protected = protect) { messages = it }
+  }
+}
+
+/**
+ * Include message log, off by default. Like app passwords, SMS in a file without a password can
+ * be read by anyone who has the file, so turning it on there shows a warning.
+ */
+@Composable
+internal fun MessagesLine(
+    checked: Boolean,
+    protected: Boolean,
+    /** Space around the warning, for use inside a card. */
+    warningPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    onChange: (Boolean) -> Unit,
+) {
+  ListItem(
+      modifier = Modifier.clickable { onChange(!checked) },
+      colors = transparentListItem(),
+      headlineContent = { Text("Include message log") },
+      supportingContent = {
+        Text(
+            when {
+              !checked -> "The SMS kept in the log are left out"
+              protected -> "Encrypted with the backup"
+              else -> "Readable by anyone with the file"
+            })
+      },
+      trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
+  )
+  if (checked && !protected) {
+    Banner(
+        BannerTone.WARN,
+        "SMS will be readable",
+        "Verification codes and bank messages in the log can be read by anyone who opens this file. Add a password to keep them safe.",
+        modifier = Modifier.padding(start = warningPadding, end = warningPadding, bottom = warningPadding),
+    )
   }
 }
 
@@ -466,7 +505,8 @@ private fun ImportPreviewDialog(
           listOfNotNull(
                   made?.let { "Saved $it." },
                   "$n ${if (n == 1) "forward" else "forwards"}, ${contents.accountCount} " +
-                      (if (contents.accountCount == 1) "account." else "accounts."),
+                      (if (contents.accountCount == 1) "account" else "accounts") +
+                      (if (contents.messages.isEmpty()) "." else ", ${contents.messages.size} SMS in the message log."),
               )
               .joinToString(" "),
       onDismiss = onDismiss,

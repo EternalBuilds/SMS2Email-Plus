@@ -142,6 +142,7 @@ internal fun AutoBackupSetup(
   var password by rememberSaveable { mutableStateOf(initial.password) }
   var confirm by rememberSaveable { mutableStateOf(initial.password) }
   var include by rememberSaveable { mutableStateOf(initial.includeAppPasswords) }
+  var messages by rememberSaveable { mutableStateOf(initial.includeMessages) }
   var keepText by rememberSaveable { mutableStateOf(initial.keepCount.toString()) }
   // Folder access is state: read once, then updated by the picker's result, the event that
   // changes it. Android grants it outside the app, so it is not derived from the folder text.
@@ -189,6 +190,7 @@ internal fun AutoBackupSetup(
           folderUri = folder,
           password = if (protect) password else "",
           includeAppPasswords = !protect && include,
+          includeMessages = messages,
           keepCount = keep ?: initial.keepCount,
       )
 
@@ -353,6 +355,11 @@ internal fun AutoBackupSetup(
         }
       }
       if (protect) Footer("A forgotten password can't be recovered, and backups made with it can't be imported.")
+
+      SectionHeader("Message log")
+      SectionCard {
+        MessagesLine(messages, protected = protect, warningPadding = 16.dp) { messages = it }
+      }
 
       SectionHeader("Keep last")
       SectionCard {

@@ -23,6 +23,16 @@ message Preferences {
   repeated MatrixPreference matrices = 4;
   // Automatic backup schedule and its last result; unset until the user opens Backup & restore.
   BackupSettings backup = 5;
+  // Which SMS the message log keeps; unset means the defaults (failed ones, for 30 days).
+  LogSettings log = 6;
+}
+
+message LogSettings {
+  bool keep_sent = 1;
+  bool keep_skipped = 2;
+  bool keep_failed = 3;
+  // How many days to keep them; 0 means forever.
+  int32 keep_days = 4;
 }
 
 enum BackupFrequency {
@@ -52,6 +62,8 @@ message BackupSettings {
   int64 last_run_at = 11;
   bool last_ok = 12;
   string last_message = 13;
+  // Whether the message log is saved in the backups too.
+  bool include_messages = 14;
 }
 
 message InputPreference {

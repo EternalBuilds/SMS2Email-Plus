@@ -8,6 +8,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import io.github.sms2email.sms2email.log.logEntries
 import io.github.sms2email.sms2email.notify
 import io.github.sms2email.sms2email.preferences.getConfig
 import io.github.sms2email.sms2email.preferences.updateBackup
@@ -77,9 +78,18 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
     val settings = config.backup
     val result = runCatching {
       if (settings.folderUri.isBlank()) throw BackupException("No backup folder is chosen.")
+      val messages = if (settings.includeMessages) logEntries(app) else null
       val text =
           withContext(Dispatchers.Default) {
-            writeBackup(config.emails, settings.password, settings.includeAppPasswords, appVersion(app), settings)
+            writeBackup(
+                config.emails,
+                settings.password,
+                settings.includeAppPasswords,
+                appVersion(app),
+                settings,
+                messages = messages,
+                logSettings = config.log,
+            )
           }
       withContext(Dispatchers.IO) {
         writeToFolder(app, Uri.parse(settings.folderUri), backupFileName(LocalDateTime.now()), text)

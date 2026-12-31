@@ -5,8 +5,14 @@ import io.github.sms2email.sms2email.SmtpEncryptionMode
 import io.github.sms2email.sms2email.preferences.BackupFrequency
 import io.github.sms2email.sms2email.preferences.BackupSettings
 import io.github.sms2email.sms2email.preferences.DEFAULT_BACKUP_KEEP
+import io.github.sms2email.sms2email.log.ForwardResult
+import io.github.sms2email.sms2email.log.LoggedSms
+import io.github.sms2email.sms2email.log.Outcome
+import io.github.sms2email.sms2email.preferences.DEFAULT_LOG_DAYS
 import io.github.sms2email.sms2email.preferences.EmailPreference
 import io.github.sms2email.sms2email.preferences.FilterRule
+import io.github.sms2email.sms2email.preferences.LogSettings
+import io.github.sms2email.sms2email.preferences.MAX_LOG_DAYS
 import io.github.sms2email.sms2email.preferences.MatchType
 import io.github.sms2email.sms2email.preferences.MessageFilters
 import io.github.sms2email.sms2email.preferences.SimInput
@@ -86,6 +92,10 @@ data class BackupContents(
     val autoBackup: BackupSettings? = null,
     /** The automatic backup used a password that this file does not contain. */
     val autoBackupWasProtected: Boolean = false,
+    /** The message log, if the file has it. */
+    val messages: List<LoggedSms> = emptyList(),
+    /** Which SMS the log keeps, if the file has it (backups made before the log don't). */
+    val logSettings: LogSettings? = null,
 ) {
   val accountCount: Int
     get() = forwards.map { it.senderKey() }.distinct().size
@@ -107,10 +117,15 @@ fun writeBackup(
     autoBackup: BackupSettings? = null,
     now: Instant = Instant.now(),
     random: SecureRandom = SecureRandom(),
+    /** The message log, when the user chose to include it; null leaves it out. */
+    messages: List<LoggedSms>? = null,
+    logSettings: LogSettings? = null,
 ): String {
   val encrypted = password.isNotEmpty()
   val withPasswords = encrypted || includeAppPasswordsWhenPlain
   val settings = settingsJson(forwards, withPasswords)
+  logSettings?.let { settings.put("messageLog", it.toJson()) }
+  messages?.let { list -> settings.put("messages", JSONArray(list.map { it.toJson() })) }
   // The automatic backup password is a secret too: only inside an encrypted file.
   autoBackup?.let { settings.put("autoBackup", it.toJson(includePassword = encrypted)) }
   val document =
@@ -277,6 +292,66 @@ private fun parseSettings(settings: JSONObject?, createdAt: String): BackupConte
       createdAt,
       settings.optJSONObject("autoBackup")?.let(::parseAutoBackup),
       settings.optJSONObject("autoBackup")?.let { it.optBoolean("passwordProtected") && it.optString("password").isEmpty() } ?: false,
+      messages = objects(settings.optJSONArray("messages")).mapNotNull(::parseMessage),
+      logSettings = settings.optJSONObject("messageLog")?.let(::parseLogSettings),
+  )
+}
+
+private fun LogSettings.toJson(): JSONObject =
+    JSONObject().put("sent", keepSent).put("skipped", keepSkipped).put("failed", keepFailed).put("days", keepDays)
+
+private fun parseLogSettings(j: JSONObject) =
+    LogSettings(
+        keepSent = j.optBoolean("sent"),
+        keepSkipped = j.optBoolean("skipped"),
+        keepFailed = j.optBoolean("failed", true),
+        keepDays = j.optInt("days", DEFAULT_LOG_DAYS).coerceIn(0, MAX_LOG_DAYS),
+    )
+
+private fun LoggedSms.toJson(): JSONObject =
+    JSONObject()
+        .put("id", id)
+        .put("sender", sender)
+        .put("message", body)
+        .put("receivedAt", receivedAt)
+        .put("subscriptionId", subscriptionId ?: -1)
+        .put("slotIndex", slotIndex ?: -1)
+        .put("resentAt", resentAt)
+        .put(
+            "forwards",
+            JSONArray(
+                results.map {
+                  JSONObject()
+                      .put("id", it.forwardId)
+                      .put("label", it.label)
+                      .put("result", it.outcome.name)
+                      .put("detail", it.detail)
+                      .put("at", it.at)
+                }))
+
+/** A logged SMS from a backup; null for one without an id or a sender. */
+private fun parseMessage(j: JSONObject): LoggedSms? {
+  val id = j.optString("id").ifBlank { return null }
+  val sender = j.optString("sender").ifBlank { return null }
+  return LoggedSms(
+      id = id,
+      sender = sender,
+      body = j.optString("message"),
+      receivedAt = j.optLong("receivedAt"),
+      subscriptionId = j.optInt("subscriptionId", -1).takeIf { it >= 0 },
+      slotIndex = j.optInt("slotIndex", -1).takeIf { it >= 0 },
+      resentAt = j.optLong("resentAt"),
+      results =
+          objects(j.optJSONArray("forwards")).map {
+            ForwardResult(
+                forwardId = it.optString("id"),
+                label = it.optString("label"),
+                // An unknown result reads as failed, so it can be resent.
+                outcome = enumOr(it.optString("result"), Outcome.FAILED),
+                detail = it.optString("detail"),
+                at = it.optLong("at"),
+            )
+          },
   )
 }
 
@@ -334,6 +409,7 @@ private fun BackupSettings.toJson(includePassword: Boolean): JSONObject =
         .put("folder", folderUri)
         .put("keep", keepCount)
         .put("includeAppPasswords", includeAppPasswords)
+        .put("includeMessages", includeMessages)
         .put("passwordProtected", password.isNotEmpty())
         .apply { if (includePassword && password.isNotEmpty()) put("password", password) }
 
@@ -347,6 +423,7 @@ private fun parseAutoBackup(j: JSONObject) =
         folderUri = j.optString("folder"),
         keepCount = j.optInt("keep", DEFAULT_BACKUP_KEEP).takeIf { it >= 1 } ?: DEFAULT_BACKUP_KEEP,
         includeAppPasswords = j.optBoolean("includeAppPasswords"),
+        includeMessages = j.optBoolean("includeMessages"),
         password = j.optString("password"),
         // Protected backups whose password was not in the file must not quietly become plain.
         enabled = j.optBoolean("enabled") && !(j.optBoolean("passwordProtected") && j.optString("password").isEmpty()),

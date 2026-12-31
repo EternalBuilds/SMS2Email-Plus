@@ -23,3 +23,9 @@ import kotlinx.serialization.Serializable
 
 /** The automatic backup setup, opened from Backup & restore or from a home-page banner. */
 @Serializable internal data object BackupSetupKey : NavKey
+
+/** The message log; [onlyFailed] opens it on the Failed filter, as the home banner does. */
+@Serializable internal data class LogKey(val onlyFailed: Boolean = false) : NavKey
+
+/** One logged SMS, by its id. */
+@Serializable internal data class LogEntryKey(val id: String) : NavKey

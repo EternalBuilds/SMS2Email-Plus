@@ -18,6 +18,7 @@
 - **PGP encryption:** optionally sign and encrypt every forwarded SMS with a PGP app on your phone, such as OpenKeychain.
 - **SMS filtering:** choose for each forward which SMS it sends, by sender, message text and SIM, with Include and Exclude rules and a built-in tester.
 - **Backup & restore:** export all settings to a file, optionally password protected, import them on another phone, and keep automatic daily, weekly or monthly backups in a folder you choose.
+- **Message log:** keep failed, skipped or sent SMS on the phone, encrypted, for as many days as you like, and resend them to any forwards, with or without their filters, from the app or the failure notification.
 
 <p align="center">
   <img src="metadata/en-US/images/phoneScreenshots/1_home_light.png" alt="Home with two forwards" width="12%" />

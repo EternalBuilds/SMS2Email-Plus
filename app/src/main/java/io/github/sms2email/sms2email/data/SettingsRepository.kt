@@ -13,7 +13,20 @@ import io.github.sms2email.sms2email.backup.readBackup
 import io.github.sms2email.sms2email.backup.runAutoBackupNow
 import io.github.sms2email.sms2email.backup.scheduleAutoBackup
 import io.github.sms2email.sms2email.backup.writeBackup
+import io.github.sms2email.sms2email.log.LoggedSms
+import io.github.sms2email.sms2email.log.ResendOptions
+import io.github.sms2email.sms2email.log.ResendSummary
+import io.github.sms2email.sms2email.log.clearLog as deleteLog
+import io.github.sms2email.sms2email.log.logEntries
+import io.github.sms2email.sms2email.log.logFlow
+import io.github.sms2email.sms2email.log.mergeIntoLog
+import io.github.sms2email.sms2email.log.pruneLog
+import io.github.sms2email.sms2email.log.removeFromLog as deleteFromLog
+import io.github.sms2email.sms2email.send.resend as resendLogged
 import io.github.sms2email.sms2email.preferences.AppConfig
+import io.github.sms2email.sms2email.preferences.LogSettings
+import io.github.sms2email.sms2email.preferences.getConfig
+import io.github.sms2email.sms2email.preferences.updateLogSettings as saveLogSettings
 import io.github.sms2email.sms2email.preferences.AvailableSim
 import io.github.sms2email.sms2email.preferences.BackupSettings
 import io.github.sms2email.sms2email.preferences.EmailPreference
@@ -70,8 +83,24 @@ interface SettingsRepository {
 
   fun canWriteFolder(uri: String): Boolean
 
-  /** The settings as backup file text, encrypted when [password] isn't empty. */
-  fun exportText(config: AppConfig, password: String, includeAppPasswords: Boolean): String
+  /**
+   * The settings as backup file text, encrypted when [password] isn't empty, with the message
+   * log when [includeMessages].
+   */
+  suspend fun exportText(config: AppConfig, password: String, includeAppPasswords: Boolean, includeMessages: Boolean): String
+
+  /** Changes which SMS the message log keeps, and drops entries older than it now keeps. */
+  suspend fun updateLogSettings(transform: (LogSettings) -> LogSettings)
+
+  /** The message log, newest first. */
+  val messageLog: Flow<List<LoggedSms>>
+
+  /** Sends logged SMS again with the current forwards; see [ResendOptions]. */
+  suspend fun resend(ids: Collection<String>, options: ResendOptions): ResendSummary
+
+  suspend fun removeFromLog(ids: Set<String>)
+
+  suspend fun clearLog()
 
   suspend fun writeFile(uri: Uri, text: String)
 
@@ -123,8 +152,39 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
 
   override fun canWriteFolder(uri: String): Boolean = canWriteFolder(context, uri)
 
-  override fun exportText(config: AppConfig, password: String, includeAppPasswords: Boolean): String =
-      writeBackup(config.emails, password, includeAppPasswords, appVersion(context), config.backup)
+  override suspend fun exportText(
+      config: AppConfig,
+      password: String,
+      includeAppPasswords: Boolean,
+      includeMessages: Boolean,
+  ): String {
+    val messages = if (includeMessages) logEntries(context) else null
+    return withContext(Dispatchers.Default) {
+      writeBackup(
+          config.emails,
+          password,
+          includeAppPasswords,
+          appVersion(context),
+          config.backup,
+          messages = messages,
+          logSettings = config.log,
+      )
+    }
+  }
+
+  override suspend fun updateLogSettings(transform: (LogSettings) -> LogSettings) {
+    saveLogSettings(context, transform)
+    pruneLog(context, getConfig(context).log)
+  }
+
+  override val messageLog: Flow<List<LoggedSms>> = logFlow(this.context)
+
+  override suspend fun resend(ids: Collection<String>, options: ResendOptions): ResendSummary =
+      resendLogged(context, ids, options)
+
+  override suspend fun removeFromLog(ids: Set<String>) = deleteFromLog(context, ids)
+
+  override suspend fun clearLog() = deleteLog(context)
 
   override suspend fun writeFile(uri: Uri, text: String) =
       withContext(Dispatchers.IO) {
@@ -169,6 +229,13 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
         imported.copy(lastRunAt = now.lastRunAt, lastOk = now.lastOk, lastMessage = now.lastMessage)
       }
     }
+    // "Replace" takes the file's log settings; "Add" keeps this phone's. Logged SMS are always
+    // added, except ones the log already has, and then the log's own time limit applies.
+    contents.logSettings?.takeIf { replace }?.let { file -> saveLogSettings(context) { file } }
+    if (contents.messages.isNotEmpty()) {
+      mergeIntoLog(context, contents.messages)
+      pruneLog(context, getConfig(context).log)
+    }
     val followUp =
         ImportFollowUp(
             accountsWithoutPassword =
@@ -181,6 +248,7 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
   }
 
   private companion object {
-    const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
+    // Settings are a few kilobytes; a long message log can make a backup much larger.
+    const val MAX_IMPORT_BYTES = 50 * 1024 * 1024
   }
 }

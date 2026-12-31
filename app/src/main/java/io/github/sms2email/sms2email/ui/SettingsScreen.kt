@@ -49,6 +49,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -213,6 +214,7 @@ fun SettingsScreen(
                     onOpenForward = { backStack.add(ForwardKey(it)) },
                     onOpenSender = { backStack.add(SenderKey(it)) },
                     onOpenSettings = { backStack.add(SettingsKey) },
+                    onOpenLog = { onlyFailed -> backStack.add(LogKey(onlyFailed)) },
                     onFixBackup = {
                       backStack.add(BackupKey)
                       backStack.add(BackupSetupKey)
@@ -241,8 +243,16 @@ fun SettingsScreen(
               }
               entry<SenderKey> { key -> SenderPage(senderKey = key.key, onBack = ::pop) }
               entry<SettingsKey> {
-                SettingsPage(onOpenBackup = { backStack.add(BackupKey) }, onBack = ::pop)
+                SettingsPage(
+                    onOpenBackup = { backStack.add(BackupKey) },
+                    onOpenLog = { backStack.add(LogKey()) },
+                    onBack = ::pop,
+                )
               }
+              entry<LogKey> { key ->
+                LogPage(onlyFailed = key.onlyFailed, onOpenEntry = { backStack.add(LogEntryKey(it)) }, onBack = ::pop)
+              }
+              entry<LogEntryKey> { key -> LogEntryPage(id = key.id, onBack = ::pop) }
               entry<BackupKey> {
                 BackupPage(onOpenSetup = { backStack.add(BackupSetupKey) }, onBack = ::pop)
               }
@@ -269,6 +279,7 @@ private fun HomePage(
     onOpenForward: (String) -> Unit,
     onOpenSender: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenLog: (onlyFailed: Boolean) -> Unit,
     onFixBackup: () -> Unit,
 ) {
   val vm: HomeViewModel = viewModel { HomeViewModel(settings) }
@@ -374,6 +385,17 @@ private fun HomePage(
             text = "${account.address} has no app password, so its forwards cannot send.",
             action = "Add",
             onAction = { onOpenSender(account.key) },
+        )
+      }
+      // Failed SMS wait in the message log until they are resent or removed.
+      if (state.log.failed > 0) {
+        Spacer(Modifier.height(10.dp))
+        Banner(
+            tone = BannerTone.WARN,
+            title = if (state.log.failed == 1) "1 SMS couldn't be forwarded" else "${state.log.failed} SMS couldn't be forwarded",
+            text = "They're in the message log, ready to resend.",
+            action = "View",
+            onAction = { onOpenLog(true) },
         )
       }
       if (isSmsPermissionGranted && !isNotificationPermissionGranted) {
@@ -486,6 +508,21 @@ private fun HomePage(
                 trailingContent = { Chevron() },
             )
           }
+        }
+      }
+
+      // Shown while the log keeps anything, or still holds SMS from before it was turned off.
+      if (config.log.isOn || state.log.all > 0) {
+        SectionHeader("Message log")
+        SectionCard {
+          ListItem(
+              modifier = Modifier.clickable { onOpenLog(false) },
+              colors = transparentListItem(),
+              leadingContent = { Icon(Icons.Outlined.History, contentDescription = null) },
+              headlineContent = { Text("Message log") },
+              supportingContent = { Text(countsLine(state.log)) },
+              trailingContent = { Chevron() },
+          )
         }
       }
     }
