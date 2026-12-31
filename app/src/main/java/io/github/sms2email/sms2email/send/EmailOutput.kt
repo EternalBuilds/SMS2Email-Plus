@@ -2,9 +2,7 @@ package io.github.sms2email.sms2email.send
 
 import android.content.Context
 import io.github.sms2email.sms2email.PgpMode
-import io.github.sms2email.sms2email.SmtpEncryptionMode
 import io.github.sms2email.sms2email.preferences.EmailPreference
-import java.util.Properties
 import javax.mail.Authenticator
 import javax.mail.Message
 import javax.mail.PasswordAuthentication
@@ -17,33 +15,8 @@ import kotlinx.coroutines.withContext
 
 suspend fun sendEmail(context: Context, event: SmsEvent, email: EmailPreference) =
     withContext(Dispatchers.IO) {
-      val properties =
-          Properties().apply {
-            setProperty("mail.smtp.host", email.smtpHost)
-            setProperty("mail.smtp.port", email.smtpPort.toString())
-            setProperty("mail.smtp.auth", "true")
-            setProperty("mail.smtp.connectiontimeout", "15000")
-            setProperty("mail.smtp.timeout", "15000")
-            setProperty("mail.smtp.writetimeout", "15000")
-          }
-
-      when (email.encryptionMode) {
-        SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE -> {
-          properties.setProperty("mail.smtp.starttls.enable", "false")
-          properties.setProperty("mail.smtp.ssl.enable", "false")
-        }
-        SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_SMTPS -> {
-          properties.setProperty("mail.smtp.starttls.enable", "false")
-          properties.setProperty("mail.smtp.socketFactory.class", "javax.net.ssl.SSLSocketFactory")
-          properties.setProperty("mail.smtp.socketFactory.fallback", "false")
-          properties.setProperty("mail.smtp.ssl.checkserveridentity", "true")
-        }
-        else -> {
-          properties.setProperty("mail.smtp.starttls.enable", "true")
-          properties.setProperty("mail.smtp.starttls.required", "true")
-          properties.setProperty("mail.smtp.ssl.checkserveridentity", "true")
-        }
-      }
+      // Throws before connecting when an account without encryption points off the home network.
+      val properties = smtpProperties(email.smtpHost, email.smtpPort, email.encryptionMode)
 
       val session =
           Session.getInstance(

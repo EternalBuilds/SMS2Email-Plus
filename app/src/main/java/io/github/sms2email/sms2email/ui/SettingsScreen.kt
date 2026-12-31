@@ -126,6 +126,7 @@ import io.github.sms2email.sms2email.preferences.senderAddress
 import io.github.sms2email.sms2email.preferences.senderKey
 import io.github.sms2email.sms2email.preferences.withSenderOf
 import io.github.sms2email.sms2email.send.OpenPgpProvider
+import io.github.sms2email.sms2email.send.isLocalNetworkHost
 import io.github.sms2email.sms2email.send.OpenPgpResult
 import io.github.sms2email.sms2email.send.SmsEvent
 import io.github.sms2email.sms2email.send.findOpenPgpProviders
@@ -739,7 +740,7 @@ private fun newSenderOrNull(
       looksLikeEmail(address) &&
           password.isNotBlank() &&
           (provider != EmailProvider.OTHER ||
-              (host.isNotBlank() && (port.toIntOrNull() ?: 0) in 1..65535))
+              (host.isNotBlank() && (port.toIntOrNull() ?: 0) in 1..65535 && encryptionAllowed(encryption, host)))
   if (!valid) return null
   return newEmailPreference()
       .copy(
@@ -994,10 +995,8 @@ private fun NewAccountForm(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
         )
-        EncryptionMenu(value = encryption, onSelect = onEncryption)
-        if (encryption == SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE) {
-          ErrorText("Without encryption your password and messages will travel unprotected.")
-        }
+        EncryptionMenu(value = encryption, host = host, onSelect = onEncryption)
+        EncryptionWarning(encryption, host)
         OutlinedTextField(
             value = username,
             onValueChange = onUsername,
@@ -1541,7 +1540,8 @@ private fun ServerDialog(
   var port by rememberSaveable { mutableStateOf(sample.smtpPort.toString()) }
   var mode by rememberSaveable { mutableStateOf(sample.encryptionMode) }
   var user by rememberSaveable { mutableStateOf(sample.smtpUser) }
-  val valid = host.isNotBlank() && (port.toIntOrNull() ?: 0) in 1..65535 && user.isNotBlank()
+  val valid =
+      host.isNotBlank() && (port.toIntOrNull() ?: 0) in 1..65535 && user.isNotBlank() && encryptionAllowed(mode, host)
   AlertDialog(
       onDismissRequest = onDismiss,
       title = { Text("Server settings") },
@@ -1555,7 +1555,8 @@ private fun ServerDialog(
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
           )
-          EncryptionMenu(value = mode, onSelect = { mode = it })
+          EncryptionMenu(value = mode, host = host, onSelect = { mode = it })
+          EncryptionWarning(mode, host)
           OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true)
         }
       },
@@ -2076,10 +2077,29 @@ private fun <T> ChoiceDialog(
   )
 }
 
+/** No encryption is allowed only for a server on the phone or the home network. */
+private fun encryptionAllowed(mode: SmtpEncryptionMode, host: String) =
+    mode != SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE || isLocalNetworkHost(host)
+
+/** Under the menu when no encryption is chosen: why it can't be saved, or what it means. */
+@Composable
+private fun EncryptionWarning(mode: SmtpEncryptionMode, host: String) {
+  if (mode != SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE) return
+  ErrorText(
+      if (isLocalNetworkHost(host))
+          "Without encryption, your password and SMS can be read by anyone on your home network."
+      else "Only a server on your home network can be used without encryption. Choose SSL/TLS or STARTTLS.")
+}
+
+/**
+ * The connection security choices. None is offered only for a server on the home network, or
+ * when it is already chosen, so an older account can be changed away from it.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EncryptionMenu(
     value: SmtpEncryptionMode,
+    host: String,
     onSelect: (SmtpEncryptionMode) -> Unit,
 ) {
   var expanded by rememberSaveable { mutableStateOf(false) }
@@ -2108,6 +2128,11 @@ private fun EncryptionMenu(
               SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_SMTPS,
               SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE,
           )
+          .filter {
+            it != SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE ||
+                isLocalNetworkHost(host) ||
+                value == SmtpEncryptionMode.SMTP_ENCRYPTION_MODE_NONE
+          }
           .forEach { mode ->
             DropdownMenuItem(
                 text = { Text(mode.label()) },
