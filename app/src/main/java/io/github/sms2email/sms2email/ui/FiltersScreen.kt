@@ -94,6 +94,14 @@ import io.github.sms2email.sms2email.send.describeRule
 import io.github.sms2email.sms2email.send.evaluateFilters
 import io.github.sms2email.sms2email.send.isUsable
 import io.github.sms2email.sms2email.send.regexError
+import io.github.eternalbuilds.kit.ui.Banner
+import io.github.eternalbuilds.kit.ui.BannerTone
+import io.github.eternalbuilds.kit.ui.Chevron
+import io.github.eternalbuilds.kit.ui.Footer
+import io.github.eternalbuilds.kit.ui.RowDivider
+import io.github.eternalbuilds.kit.ui.SectionCard
+import io.github.eternalbuilds.kit.ui.pageBackground
+import io.github.eternalbuilds.kit.ui.transparentListItem
 
 // ---------------------------------------------------------------------------------------------
 // Filters: a row in "Which SMS", the Filters page with its Include and Exclude lists, the rule

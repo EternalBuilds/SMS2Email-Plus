@@ -58,6 +58,16 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
+import io.github.eternalbuilds.kit.ui.AboutSection
+import io.github.eternalbuilds.kit.ui.Banner
+import io.github.eternalbuilds.kit.ui.BannerTone
+import io.github.eternalbuilds.kit.ui.Chevron
+import io.github.eternalbuilds.kit.ui.ErrorText
+import io.github.eternalbuilds.kit.ui.RowDivider
+import io.github.eternalbuilds.kit.ui.SectionCard
+import io.github.eternalbuilds.kit.ui.SectionHeader
+import io.github.eternalbuilds.kit.ui.pageBackground
+import io.github.eternalbuilds.kit.ui.transparentListItem
 
 // ---------------------------------------------------------------------------------------------
 // Settings, and Backup & restore: export now, import from a file, and automatic backups.
@@ -111,17 +121,9 @@ internal fun SettingsPage(onOpenBackup: () -> Unit, onBack: () -> Unit) {
           trailingContent = { Chevron() },
       )
     }
-    SectionHeader("About")
-    SectionCard {
-      ListItem(
-          modifier = Modifier.clickable { context.startActivity(Intent(context, AboutActivity::class.java)) },
-          colors = transparentListItem(),
-          leadingContent = { Icon(Icons.Outlined.Info, contentDescription = null) },
-          headlineContent = {
-            Text("About and licences")
-          },
-          trailingContent = { Chevron() },
-      )
+    // The same About group as every EternalBuilds app: version, source code and licenses.
+    AboutSection("SMS2Email+", "https://github.com/EternalBuilds/SMS2Email-Plus") {
+      context.startActivity(Intent(context, AboutActivity::class.java))
     }
   }
 }

@@ -73,6 +73,17 @@ import io.github.sms2email.sms2email.backup.folderLabel
 import io.github.sms2email.sms2email.backup.formatTime12
 import io.github.sms2email.sms2email.preferences.BackupFrequency
 import io.github.sms2email.sms2email.preferences.BackupSettings
+import io.github.eternalbuilds.kit.ui.Banner
+import io.github.eternalbuilds.kit.ui.BannerTone
+import io.github.eternalbuilds.kit.ui.Chevron
+import io.github.eternalbuilds.kit.ui.CountField
+import io.github.eternalbuilds.kit.ui.ErrorLines
+import io.github.eternalbuilds.kit.ui.Footer
+import io.github.eternalbuilds.kit.ui.RowDivider
+import io.github.eternalbuilds.kit.ui.SectionCard
+import io.github.eternalbuilds.kit.ui.SectionHeader
+import io.github.eternalbuilds.kit.ui.pageBackground
+import io.github.eternalbuilds.kit.ui.transparentListItem
 
 const val MAX_BACKUP_KEEP = 999
 
@@ -351,29 +362,13 @@ internal fun AutoBackupSetup(
       SectionHeader("Keep last")
       SectionCard {
         Column(modifier = Modifier.padding(16.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton(
-                onClick = { keepText = ((keep ?: 2) - 1).coerceIn(1, MAX_BACKUP_KEEP).toString() }) {
-                  Icon(Icons.Outlined.Remove, contentDescription = "Fewer")
-                }
-            Spacer(Modifier.size(12.dp))
-            OutlinedTextField(
-                value = keepText,
-                onValueChange = { text -> keepText = text.filter { it.isDigit() }.take(3) },
-                singleLine = true,
-                isError = keepError != null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                textStyle = MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center),
-                modifier = Modifier.width(96.dp),
-            )
-            Spacer(Modifier.size(12.dp))
-            FilledTonalIconButton(
-                onClick = { keepText = ((keep ?: 1) + 1).coerceIn(1, MAX_BACKUP_KEEP).toString() }) {
-                  Icon(Icons.Outlined.Add, contentDescription = "More")
-                }
-            Spacer(Modifier.size(12.dp))
-            Text(if (keep == 1) "backup" else "backups")
-          }
+          CountField(
+              text = keepText,
+              onTextChange = { keepText = it },
+              range = 1..MAX_BACKUP_KEEP,
+              unit = if (keep == 1) "backup" else "backups",
+              isError = keepError != null,
+          )
           Box(Modifier.padding(top = 6.dp)) { ErrorLines(listOfNotNull(keepError)) }
         }
       }

@@ -18,3 +18,5 @@ dependencyResolutionManagement {
 rootProject.name = "SMS2Email"
 
 include(":app")
+// Code shared by the EternalBuilds apps, as a git submodule: github.com/EternalBuilds/Android-Kit
+include(":kit")

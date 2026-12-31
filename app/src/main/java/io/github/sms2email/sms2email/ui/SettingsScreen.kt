@@ -135,6 +135,18 @@ import io.github.sms2email.sms2email.send.selectRecipientKeys
 import io.github.sms2email.sms2email.send.selectSigningKey
 import io.github.sms2email.sms2email.send.signAndEncrypt
 import kotlinx.coroutines.launch
+import io.github.eternalbuilds.kit.ui.Banner
+import io.github.eternalbuilds.kit.ui.BannerTone
+import io.github.eternalbuilds.kit.ui.Chevron
+import io.github.eternalbuilds.kit.ui.ErrorLines
+import io.github.eternalbuilds.kit.ui.ErrorText
+import io.github.eternalbuilds.kit.ui.InfoTitle
+import io.github.eternalbuilds.kit.ui.RowDivider
+import io.github.eternalbuilds.kit.ui.SectionCard
+import io.github.eternalbuilds.kit.ui.SectionHeader
+import io.github.eternalbuilds.kit.ui.cardBackground
+import io.github.eternalbuilds.kit.ui.pageBackground
+import io.github.eternalbuilds.kit.ui.transparentListItem
 
 // ---------------------------------------------------------------------------------------------
 // Navigation, with Navigation 3: a back stack of the screens' keys (Destinations.kt). Each screen
@@ -1907,44 +1919,6 @@ private fun PageHeading(title: String) {
   )
 }
 
-@Composable
-internal fun SectionHeader(text: String) {
-  Text(
-      text = text,
-      style = MaterialTheme.typography.labelLarge,
-      fontWeight = FontWeight.SemiBold,
-      color = MaterialTheme.colorScheme.primary,
-      modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp),
-  )
-}
-
-@Composable
-internal fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
-  Card(
-      modifier = Modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(24.dp),
-      colors = CardDefaults.cardColors(containerColor = cardBackground()),
-  ) {
-    Column(modifier = Modifier.padding(vertical = 4.dp), content = content)
-  }
-}
-
-@Composable
-internal fun RowDivider() {
-  HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-}
-
-@Composable
-internal fun Chevron() {
-  Icon(
-      Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-      contentDescription = null,
-      tint = MaterialTheme.colorScheme.onSurfaceVariant,
-  )
-}
-
-@Composable internal fun transparentListItem() = ListItemDefaults.colors(containerColor = Color.Transparent)
-
 private enum class StepTint {
   BLUE,
   GREEN,
@@ -2000,71 +1974,6 @@ private fun StepRow(number: Int, tint: StepTint, title: String, text: String, op
   )
 }
 
-internal enum class BannerTone {
-  OK,
-  WARN,
-  ERROR,
-  NEUTRAL,
-}
-
-@Composable
-internal fun Banner(
-    tone: BannerTone,
-    title: String,
-    text: String?,
-    action: String? = null,
-    onAction: () -> Unit = {},
-) {
-  val dark = isSystemInDarkTheme()
-  val (bg, fg) =
-      when (tone) {
-        BannerTone.OK ->
-            if (dark) Color(0xFF173D28) to Color(0xFFA6E9C0) else Color(0xFFDDF3E4) to Color(0xFF1E7A43)
-        BannerTone.WARN ->
-            if (dark) Color(0xFF453411) to Color(0xFFF5D38A) else Color(0xFFFFF1D2) to Color(0xFF7A5200)
-        BannerTone.ERROR ->
-            MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-        BannerTone.NEUTRAL -> cardBackground() to MaterialTheme.colorScheme.onSurface
-      }
-  Card(
-      modifier = Modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(24.dp),
-      colors = CardDefaults.cardColors(containerColor = bg, contentColor = fg),
-  ) {
-    Row(
-        modifier = Modifier.padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-      if (tone == BannerTone.OK) {
-        Box(Modifier.size(9.dp).background(fg, CircleShape))
-        Spacer(Modifier.size(10.dp))
-      }
-      Column(modifier = Modifier.weight(1f)) {
-        Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
-        text?.let {
-          Text(
-              it,
-              style = MaterialTheme.typography.bodySmall,
-              color = if (tone == BannerTone.NEUTRAL) MaterialTheme.colorScheme.onSurfaceVariant else fg,
-              modifier = Modifier.padding(top = 2.dp),
-          )
-        }
-      }
-      if (action != null) {
-        if (tone == BannerTone.NEUTRAL) {
-          TextButton(onClick = onAction) { Text(action) }
-        } else {
-          Button(onClick = onAction) { Text(action) }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-internal fun pageBackground(): Color = MaterialTheme.colorScheme.surfaceContainerLow
-
-@Composable internal fun cardBackground(): Color = MaterialTheme.colorScheme.surfaceContainerLowest
 
 @Composable
 internal fun PasswordField(
