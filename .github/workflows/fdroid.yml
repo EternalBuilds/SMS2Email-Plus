@@ -15,7 +15,7 @@ permissions: {}
 
 jobs:
   dispatch:
-    if: (github.repository == 'SMS2EmailPlus/SMS2Email-Plus' || github.repository == 'EternalBuilds/SMS2Email-Plus') && !github.event.release.prerelease
+    if: github.repository == 'EternalBuilds/SMS2Email-Plus' && !github.event.release.prerelease
     runs-on: ubuntu-24.04
     steps:
       - name: Start the F-Droid repo workflow

@@ -37,7 +37,7 @@ env:
 jobs:
   check:
     name: Check the version
-    if: (github.repository == 'SMS2EmailPlus/SMS2Email-Plus' || github.repository == 'EternalBuilds/SMS2Email-Plus')
+    if: github.repository == 'EternalBuilds/SMS2Email-Plus'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -163,7 +163,7 @@ jobs:
             echo
             echo "### Install"
             echo
-            echo "Download \`$NAME\` below, or add the [SMS2Email+ F-Droid repository](https://github.com/SMS2EmailPlus/FDroid). It needs Android 10 or later and installs next to the original SMS2Email app."
+            echo "Download \`$NAME\` below, or add the [EternalBuilds F-Droid repository](https://github.com/EternalBuilds/FDroid). It needs Android 10 or later and installs next to the original SMS2Email app."
             echo
             echo "### Verify"
             echo
