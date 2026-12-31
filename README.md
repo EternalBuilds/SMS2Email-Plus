@@ -20,13 +20,14 @@
 - **Backup & restore:** export all settings to a file, optionally password protected, import them on another phone, and keep automatic daily, weekly or monthly backups in a folder you choose.
 
 <p align="center">
-  <img src="metadata/en-US/images/phoneScreenshots/1_home_light.png" alt="Home with two forwards" width="13.5%" />
-  <img src="metadata/en-US/images/phoneScreenshots/2_step1_new.png" alt="Add forward: send from" width="13.5%" />
-  <img src="metadata/en-US/images/phoneScreenshots/3_step3.png" alt="Add forward: options" width="13.5%" />
-  <img src="metadata/en-US/images/phoneScreenshots/4_filters.png" alt="SMS filters" width="13.5%" />
-  <img src="metadata/en-US/images/phoneScreenshots/5_forward_keys.png" alt="A forward with PGP encryption" width="13.5%" />
-  <img src="metadata/en-US/images/phoneScreenshots/6_home_dark.png" alt="Home in dark mode" width="13.5%" />
-  <img src="metadata/en-US/images/phoneScreenshots/7_backup.png" alt="Backup and restore" width="13.5%" />
+  <img src="metadata/en-US/images/phoneScreenshots/1_home_light.png" alt="Home with two forwards" width="12%" />
+  <img src="metadata/en-US/images/phoneScreenshots/2_step1_new.png" alt="Add forward: send from" width="12%" />
+  <img src="metadata/en-US/images/phoneScreenshots/3_step3.png" alt="Add forward: options" width="12%" />
+  <img src="metadata/en-US/images/phoneScreenshots/4_filters.png" alt="SMS filters" width="12%" />
+  <img src="metadata/en-US/images/phoneScreenshots/5_forward_keys.png" alt="A forward with PGP encryption" width="12%" />
+  <img src="metadata/en-US/images/phoneScreenshots/6_home_dark.png" alt="Home in dark mode" width="12%" />
+  <img src="metadata/en-US/images/phoneScreenshots/7_backup.png" alt="Backup and restore" width="12%" />
+  <img src="metadata/en-US/images/phoneScreenshots/8_about.png" alt="Settings with the About section" width="12%" />
 </p>
 
 ## Download
