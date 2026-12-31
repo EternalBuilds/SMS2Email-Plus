@@ -179,6 +179,27 @@ private fun outcomeLook(outcome: Outcome): Triple<ImageVector, Color, Color> =
           Triple(Icons.Outlined.Block, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
+/**
+ * A row's state line, such as "Failed on Forward 2": the same small text and icon for every
+ * state, red only when it failed.
+ */
+@Composable
+private fun StateLine(state: Outcome, text: String) {
+  if (state == Outcome.FAILED) {
+    ErrorText(text, topPadding = 2.dp)
+    return
+  }
+  Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.Top) {
+    Icon(
+        if (state == Outcome.SENT) Icons.Outlined.CheckCircle else Icons.Outlined.Block,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 1.dp, end = 6.dp).size(16.dp),
+    )
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
 @Composable
 private fun OutcomeIcon(outcome: Outcome, selected: Boolean = false) {
   val (icon, bg, fg) = outcomeLook(outcome)
@@ -408,8 +429,7 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onOpenS
                 supporting = {
                   Column {
                     Text(entry.body.replace('\n', ' '), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val line = stateLine(entry, state.forwards)
-                    if (entry.state == Outcome.FAILED) ErrorText(line, topPadding = 2.dp) else Text(line)
+                    StateLine(entry.state, stateLine(entry, state.forwards))
                   }
                 },
                 trailing = {
