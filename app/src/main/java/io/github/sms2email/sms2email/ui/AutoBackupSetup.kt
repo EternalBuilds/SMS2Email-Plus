@@ -84,6 +84,8 @@ import io.github.eternalbuilds.kit.ui.SectionCard
 import io.github.eternalbuilds.kit.ui.SectionHeader
 import io.github.eternalbuilds.kit.ui.pageBackground
 import io.github.eternalbuilds.kit.ui.transparentListItem
+import io.github.eternalbuilds.kit.ui.BottomActions
+import io.github.eternalbuilds.kit.ui.ConfirmDialog
 
 const val MAX_BACKUP_KEEP = 999
 
@@ -203,14 +205,7 @@ internal fun AutoBackupSetup(
         )
       },
       bottomBar = {
-        Column(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        BottomActions {
           Button(
               // Password protection on but no valid password: nothing to enable yet.
               enabled = passwordError == null,

@@ -68,6 +68,7 @@ import io.github.eternalbuilds.kit.ui.SectionCard
 import io.github.eternalbuilds.kit.ui.SectionHeader
 import io.github.eternalbuilds.kit.ui.pageBackground
 import io.github.eternalbuilds.kit.ui.transparentListItem
+import io.github.eternalbuilds.kit.ui.ConfirmDialog
 
 // ---------------------------------------------------------------------------------------------
 // Settings, and Backup & restore: export now, import from a file, and automatic backups.

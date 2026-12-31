@@ -102,6 +102,8 @@ import io.github.eternalbuilds.kit.ui.RowDivider
 import io.github.eternalbuilds.kit.ui.SectionCard
 import io.github.eternalbuilds.kit.ui.pageBackground
 import io.github.eternalbuilds.kit.ui.transparentListItem
+import io.github.eternalbuilds.kit.ui.BottomActions
+import io.github.eternalbuilds.kit.ui.ConfirmDialog
 
 // ---------------------------------------------------------------------------------------------
 // Filters: a row in "Which SMS", the Filters page with its Include and Exclude lists, the rule
@@ -522,24 +524,12 @@ private fun RuleEditor(
                   Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Cancel")
                 }
               },
-              actions = {
-                if (!isNew) {
-                  TextButton(onClick = { confirmDelete = true }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                  }
-                }
-              },
               colors = TopAppBarDefaults.topAppBarColors(containerColor = pageBackground()),
           )
         },
         bottomBar = {
-          Column(
-              modifier =
-                  Modifier.fillMaxWidth()
-                      .navigationBarsPadding()
-                      .imePadding()
-                      .padding(horizontal = 16.dp, vertical = 12.dp),
-          ) {
+          // The shared bottom bar: Save, then for an existing rule a red Remove under it.
+          BottomActions(removeLabel = if (isNew) null else "Remove rule", onRemove = { confirmDelete = true }) {
             Button(
                 onClick = { onSave(draft) },
                 enabled = problems.isEmpty(),
@@ -634,9 +624,9 @@ private fun RuleEditor(
 
   if (confirmDelete) {
     ConfirmDialog(
-        title = "Delete this rule?",
+        title = "Remove this rule?",
         text = "It will be removed from this forward's filters.",
-        confirmLabel = "Delete",
+        confirmLabel = "Remove",
         onConfirm = onDelete,
         onDismiss = { confirmDelete = false },
     )

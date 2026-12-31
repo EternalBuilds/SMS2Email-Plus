@@ -147,6 +147,8 @@ import io.github.eternalbuilds.kit.ui.SectionHeader
 import io.github.eternalbuilds.kit.ui.cardBackground
 import io.github.eternalbuilds.kit.ui.pageBackground
 import io.github.eternalbuilds.kit.ui.transparentListItem
+import io.github.eternalbuilds.kit.ui.BottomActions
+import io.github.eternalbuilds.kit.ui.ConfirmDialog
 
 // ---------------------------------------------------------------------------------------------
 // Navigation, with Navigation 3: a back stack of the screens' keys (Destinations.kt). Each screen
@@ -1116,25 +1118,14 @@ private fun ForwardPage(
         )
       },
       bottomBar = {
-        Column(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .background(pageBackground())
-                    .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-        ) {
+        // The shared bottom bar: the page's button, then a red Remove under it.
+        BottomActions(removeLabel = "Remove forward", onRemove = { confirmRemove = true }) {
           FilledTonalButton(
               onClick = vm::sendTest,
               enabled = email.isConfigured() && !test.sending,
               modifier = Modifier.fillMaxWidth().height(52.dp),
           ) {
             Text(if (test.sending) "Sending…" else "Send a test SMS")
-          }
-          TextButton(
-              onClick = { confirmRemove = true },
-              modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-          ) {
-            Text("Remove forward", color = MaterialTheme.colorScheme.error)
           }
         }
       },
@@ -2082,32 +2073,6 @@ private fun <T> ChoiceDialog(
         }
       },
       confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-  )
-}
-
-@Composable
-internal fun ConfirmDialog(
-    title: String,
-    text: String,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-  AlertDialog(
-      onDismissRequest = onDismiss,
-      title = { Text(title) },
-      text = { Text(text) },
-      confirmButton = {
-        TextButton(
-            onClick = {
-              onDismiss()
-              onConfirm()
-            },
-        ) {
-          Text(confirmLabel, color = MaterialTheme.colorScheme.error)
-        }
-      },
-      dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
   )
 }
 
