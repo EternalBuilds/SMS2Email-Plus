@@ -75,7 +75,7 @@ class FakeSettingsRepository(initial: AppConfig = AppConfig()) : SettingsReposit
 
   override suspend fun resend(ids: Collection<String>, options: ResendOptions): ResendSummary {
     resends += ids to options
-    return ResendSummary(sms = ids.size, sent = ids.size)
+    return ResendSummary(sms = ids.size)
   }
 
   override suspend fun removeFromLog(ids: Set<String>) = messageLog.update { it.filter { e -> e.id !in ids } }

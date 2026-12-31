@@ -304,7 +304,7 @@ private fun parseLogSettings(j: JSONObject) =
     LogSettings(
         keepSent = j.optBoolean("sent"),
         keepSkipped = j.optBoolean("skipped"),
-        keepFailed = j.optBoolean("failed", true),
+        keepFailed = j.optBoolean("failed"),
         keepDays = j.optInt("days", DEFAULT_LOG_DAYS).coerceIn(0, MAX_LOG_DAYS),
     )
 

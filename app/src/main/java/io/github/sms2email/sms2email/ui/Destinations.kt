@@ -29,3 +29,6 @@ import kotlinx.serialization.Serializable
 
 /** One logged SMS, by its id. */
 @Serializable internal data class LogEntryKey(val id: String) : NavKey
+
+/** Which SMS the log keeps; from Settings or the log's own gear. */
+@Serializable internal data object LogSettingsKey : NavKey

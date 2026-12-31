@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Lock
@@ -107,10 +108,9 @@ private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -
 }
 
 @Composable
-internal fun SettingsPage(onOpenBackup: () -> Unit, onOpenLog: () -> Unit, onBack: () -> Unit) {
+internal fun SettingsPage(onOpenBackup: () -> Unit, onOpenLogSettings: () -> Unit, onBack: () -> Unit) {
   val context = LocalContext.current
   SubPage("Settings", onBack) {
-    LogSettingsSection(onOpenLog)
     SectionHeader("Data")
     SectionCard {
       ListItem(
@@ -120,6 +120,14 @@ internal fun SettingsPage(onOpenBackup: () -> Unit, onOpenLog: () -> Unit, onBac
           headlineContent = {
             Text("Backup & restore")
           },
+          trailingContent = { Chevron() },
+      )
+      RowDivider()
+      ListItem(
+          modifier = Modifier.clickable(onClick = onOpenLogSettings),
+          colors = transparentListItem(),
+          leadingContent = { Icon(Icons.Outlined.History, contentDescription = null) },
+          headlineContent = { Text("SMS log") },
           trailingContent = { Chevron() },
       )
     }
@@ -415,11 +423,11 @@ internal fun MessagesLine(
   ListItem(
       modifier = Modifier.clickable { onChange(!checked) },
       colors = transparentListItem(),
-      headlineContent = { Text("Include message log") },
+      headlineContent = { Text("Include SMS log") },
       supportingContent = {
         Text(
             when {
-              !checked -> "The SMS kept in the log are left out"
+              !checked -> "Logged SMS are left out"
               protected -> "Encrypted with the backup"
               else -> "Readable by anyone with the file"
             })
@@ -430,7 +438,7 @@ internal fun MessagesLine(
     Banner(
         BannerTone.WARN,
         "SMS will be readable",
-        "Verification codes and bank messages in the log can be read by anyone who opens this file. Add a password to keep them safe.",
+        "Verification codes and bank messages in the SMS log can be read by anyone who opens this file. Add a password to keep them safe.",
         modifier = Modifier.padding(start = warningPadding, end = warningPadding, bottom = warningPadding),
     )
   }
@@ -506,7 +514,7 @@ private fun ImportPreviewDialog(
                   made?.let { "Saved $it." },
                   "$n ${if (n == 1) "forward" else "forwards"}, ${contents.accountCount} " +
                       (if (contents.accountCount == 1) "account" else "accounts") +
-                      (if (contents.messages.isEmpty()) "." else ", ${contents.messages.size} SMS in the message log."),
+                      (if (contents.messages.isEmpty()) "." else ", ${contents.messages.size} logged SMS."),
               )
               .joinToString(" "),
       onDismiss = onDismiss,

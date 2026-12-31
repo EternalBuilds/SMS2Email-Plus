@@ -17,7 +17,10 @@ import io.github.sms2email.sms2email.preferences.AppConfig
 import io.github.sms2email.sms2email.preferences.AvailableSim
 import io.github.sms2email.sms2email.preferences.BackupSettings
 import io.github.sms2email.sms2email.log.LogCounts
+import io.github.sms2email.sms2email.log.LogFilter
+import io.github.sms2email.sms2email.log.LogSort
 import io.github.sms2email.sms2email.log.LoggedSms
+import io.github.sms2email.sms2email.log.Outcome
 import io.github.sms2email.sms2email.log.ResendOptions
 import io.github.sms2email.sms2email.log.counts
 import io.github.sms2email.sms2email.preferences.EmailPreference
@@ -237,9 +240,10 @@ class BackupSetupViewModel(private val settings: SettingsRepository) : ViewModel
 
 /** Which SMS the message log keeps, for the Settings page. */
 class LogSettingsViewModel(private val settings: SettingsRepository) : ViewModel() {
-  val log: StateFlow<LogSettings?> = settings.config.map { it.log }.stateIn(this, null)
+  data class UiState(val log: LogSettings, val forwardCount: Int)
 
-  val counts: StateFlow<LogCounts> = settings.messageLog.map { it.counts() }.stateIn(this, LogCounts())
+  /** Null while loading. */
+  val state: StateFlow<UiState?> = settings.config.map { UiState(it.log, it.emails.size) }.stateIn(this, null)
 
   fun change(transform: (LogSettings) -> LogSettings) {
     viewModelScope.launch { settings.updateLogSettings(transform) }
@@ -259,6 +263,29 @@ class MessageLogViewModel(private val settings: SettingsRepository) : MessageVie
 
   private val _selected = MutableStateFlow<Set<String>>(emptySet())
   val selected: StateFlow<Set<String>> = _selected.asStateFlow()
+
+  private val _filter = MutableStateFlow(LogFilter())
+  val filter: StateFlow<LogFilter> = _filter.asStateFlow()
+
+  private val _sort = MutableStateFlow(LogSort.NEWEST)
+  val sort: StateFlow<LogSort> = _sort.asStateFlow()
+
+  private var opened = false
+
+  /** Once per page: the home banner opens the log on Failed. */
+  fun open(onlyFailed: Boolean) {
+    if (opened) return
+    opened = true
+    if (onlyFailed) _filter.value = LogFilter(state = Outcome.FAILED)
+  }
+
+  fun changeFilter(transform: (LogFilter) -> LogFilter) {
+    _filter.value = transform(_filter.value)
+  }
+
+  fun changeSort(sort: LogSort) {
+    _sort.value = sort
+  }
 
   private val _resending = MutableStateFlow(false)
   val resending: StateFlow<Boolean> = _resending.asStateFlow()
@@ -290,7 +317,7 @@ class MessageLogViewModel(private val settings: SettingsRepository) : MessageVie
     viewModelScope.launch {
       settings.removeFromLog(ids)
       clearSelection()
-      show(if (ids.size == 1) "Removed from the log" else "Removed ${ids.size} SMS from the log")
+      show(if (ids.size == 1) "Log cleared" else "${ids.size} logs cleared")
     }
   }
 
@@ -298,7 +325,7 @@ class MessageLogViewModel(private val settings: SettingsRepository) : MessageVie
     viewModelScope.launch {
       settings.clearLog()
       clearSelection()
-      show("Message log cleared")
+      show("All logs cleared")
     }
   }
 }

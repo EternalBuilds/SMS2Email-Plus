@@ -102,11 +102,11 @@ data class AppConfig(
 const val DEFAULT_LOG_DAYS = 30
 const val MAX_LOG_DAYS = 3650
 
-/** Which SMS the message log keeps, and for how long. Failed ones only, by default. */
+/** Which SMS the SMS log keeps, and for how long. Off by default; the user turns it on. */
 data class LogSettings(
     val keepSent: Boolean = false,
     val keepSkipped: Boolean = false,
-    val keepFailed: Boolean = true,
+    val keepFailed: Boolean = false,
     /** 0 means forever. */
     val keepDays: Int = DEFAULT_LOG_DAYS,
 ) {

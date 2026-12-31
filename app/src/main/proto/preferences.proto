@@ -23,7 +23,7 @@ message Preferences {
   repeated MatrixPreference matrices = 4;
   // Automatic backup schedule and its last result; unset until the user opens Backup & restore.
   BackupSettings backup = 5;
-  // Which SMS the message log keeps; unset means the defaults (failed ones, for 30 days).
+  // Which SMS the SMS log keeps; unset means the defaults (off, 30 days once turned on).
   LogSettings log = 6;
 }
 

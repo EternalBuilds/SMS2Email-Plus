@@ -23,12 +23,12 @@ class ResendReceiver : BroadcastReceiver() {
       try {
         val summary = resend(context.applicationContext, listOf(id), ResendOptions(failed = true, applyFilters = true))
         notifyResent(context.applicationContext, id, summary)
-      } catch (e: Throwable) {
+      } catch (_: Throwable) {
         notify(
             context.applicationContext,
             id.hashCode() and 0x3fffffff,
-            "Resending failed",
-            e.message ?: "Open SMS2Email+ to try again.",
+            "Resend failed",
+            "Open the SMS log to try again.",
             android.R.drawable.ic_dialog_alert,
         )
       } finally {

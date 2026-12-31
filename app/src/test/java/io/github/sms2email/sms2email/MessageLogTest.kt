@@ -13,7 +13,9 @@ import io.github.sms2email.sms2email.log.counts
 import io.github.sms2email.sms2email.log.expired
 import io.github.sms2email.sms2email.log.keeps
 import io.github.sms2email.sms2email.log.mergeResults
+import io.github.sms2email.sms2email.log.matches
 import io.github.sms2email.sms2email.log.resendTargets
+import io.github.sms2email.sms2email.log.sortedBy
 import io.github.sms2email.sms2email.preferences.EmailPreference
 import io.github.sms2email.sms2email.preferences.FilterRule
 import io.github.sms2email.sms2email.preferences.LogSettings
@@ -55,9 +57,10 @@ class MessageLogTest {
   }
 
   @Test
-  fun `by default only failed SMS are kept, for 30 days`() {
+  fun `by default the log is off, and keeps for 30 days once on`() {
     val log = LogSettings()
-    assertTrue(log.keeps(Outcome.FAILED))
+    assertFalse(log.isOn)
+    assertFalse(log.keeps(Outcome.FAILED))
     assertFalse(log.keeps(Outcome.SENT))
     assertFalse(log.keeps(Outcome.SKIPPED))
     assertEquals(30, log.keepDays)
@@ -112,9 +115,39 @@ class MessageLogTest {
   }
 
   @Test
-  fun `the resend summary reads well`() {
-    assertEquals("Resent 3 SMS: 4 sent, 1 failed", ResendSummary(sms = 3, sent = 4, failed = 1).describe())
-    assertEquals("No forward to resend it to", ResendSummary(sms = 1, noTarget = 1).describe())
+  fun `the resend summary only says how many SMS failed`() {
+    assertEquals("SMS resent", ResendSummary(sms = 1).describe())
+    assertEquals("3 SMS resent", ResendSummary(sms = 3).describe())
+    assertEquals("Resend failed", ResendSummary(sms = 1, failedSms = 1).describe())
+    assertEquals("Resend failed", ResendSummary(sms = 2, failedSms = 2).describe())
+    assertEquals("1 of 3 SMS failed", ResendSummary(sms = 3, failedSms = 1).describe())
+    assertEquals("Nothing to resend", ResendSummary(sms = 1, noTarget = 1).describe())
+  }
+
+  @Test
+  fun `the log filters by text, date, time of day, SIM and state`() {
+    val utc = java.time.ZoneOffset.UTC
+    fun at(day: Int, hour: Int) = java.time.LocalDateTime.of(2026, 12, day, hour, 0).toInstant(utc).toEpochMilli()
+    val morning = sms("m", result("f", Outcome.FAILED), receivedAt = at(30, 9)).copy(slotIndex = 0)
+    val night = sms("n", result("f", Outcome.SENT), receivedAt = at(31, 23)).copy(sender = "Mom", body = "Call me", slotIndex = 1)
+    fun shown(f: io.github.sms2email.sms2email.log.LogFilter) =
+        listOf(morning, night).filter { f.matches(it, utc) }.map { it.id }
+    val none = io.github.sms2email.sms2email.log.LogFilter()
+    assertEquals(listOf("m", "n"), shown(none))
+    assertEquals(listOf("n"), shown(none.copy(text = "call MOM")))
+    assertEquals(listOf("m"), shown(none.copy(text = "otp")))
+    assertEquals(listOf("n"), shown(none.copy(fromDate = java.time.LocalDate.of(2026, 12, 31))))
+    // 22:00 to 06:00 goes past midnight.
+    assertEquals(listOf("n"), shown(none.copy(fromTime = java.time.LocalTime.of(22, 0), toTime = java.time.LocalTime.of(6, 0))))
+    assertEquals(listOf("m"), shown(none.copy(sims = setOf(0))))
+    assertEquals(listOf("m"), shown(none.copy(state = Outcome.FAILED)))
+  }
+
+  @Test
+  fun `the log sorts by sender too`() {
+    val list = listOf(sms("a").copy(sender = "bank"), sms("b").copy(sender = "Amazon"), sms("c").copy(sender = "mom"))
+    assertEquals(listOf("Amazon", "bank", "mom"), list.sortedBy(io.github.sms2email.sms2email.log.LogSort.SENDER_AZ).map { it.sender })
+    assertEquals(listOf("mom", "bank", "Amazon"), list.sortedBy(io.github.sms2email.sms2email.log.LogSort.SENDER_ZA).map { it.sender })
   }
 
   @Test

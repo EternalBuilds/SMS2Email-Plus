@@ -1,8 +1,14 @@
 package io.github.sms2email.sms2email.log
 
+import io.github.eternalbuilds.kit.ui.timeInRange
 import io.github.sms2email.sms2email.preferences.EmailPreference
 import io.github.sms2email.sms2email.preferences.LogSettings
 import io.github.sms2email.sms2email.send.SmsEvent
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 // ---------------------------------------------------------------------------------------------
@@ -115,27 +121,80 @@ fun resendTargets(entry: LoggedSms, options: ResendOptions, forwards: List<Email
   return forwards.filter { it.id in ids && it.isConfigured() }
 }
 
-/** How a resend went, over every SMS in it, for the message shown afterwards. */
-data class ResendSummary(val sms: Int = 0, val sent: Int = 0, val failed: Int = 0, val skipped: Int = 0, val noTarget: Int = 0) {
-  operator fun plus(o: ResendSummary) =
-      ResendSummary(sms + o.sms, sent + o.sent, failed + o.failed, skipped + o.skipped, noTarget + o.noTarget)
+/**
+ * How a resend went, for the short message shown afterwards. An SMS counts as failed when any
+ * forward failed on it; which ones and why is on its page in the SMS log.
+ */
+data class ResendSummary(val sms: Int = 0, val failedSms: Int = 0, val noTarget: Int = 0) {
+  operator fun plus(o: ResendSummary) = ResendSummary(sms + o.sms, failedSms + o.failedSms, noTarget + o.noTarget)
 
-  /** For example "Resent 3 SMS: 5 sent, 1 failed". */
-  fun describe(): String {
-    val parts =
-        listOfNotNull(
-            "$sent sent".takeIf { sent > 0 },
-            "$failed failed".takeIf { failed > 0 },
-            "$skipped skipped by filters".takeIf { skipped > 0 },
-        )
-    val head = if (sms == 1) "Resent 1 SMS" else "Resent $sms SMS"
-    return when {
-      noTarget == sms -> if (sms == 1) "No forward to resend it to" else "No forward to resend them to"
-      parts.isEmpty() -> head
-      else -> "$head: " + parts.joinToString(", ")
-    }
-  }
+  val ok: Boolean
+    get() = failedSms == 0 && noTarget == 0
+
+  /** "SMS resent", "3 SMS resent", "Resend failed" or "1 of 3 SMS failed". */
+  fun describe(): String =
+      when {
+        sms == 0 || noTarget == sms -> "Nothing to resend"
+        failedSms == 0 -> if (sms == 1) "SMS resent" else "$sms SMS resent"
+        failedSms == sms -> "Resend failed"
+        else -> "$failedSms of $sms SMS failed"
+      }
 }
+
+/** How the SMS log is ordered. By sender, the list is grouped by sender instead of by day. */
+enum class LogSort {
+  NEWEST,
+  OLDEST,
+  SENDER_AZ,
+  SENDER_ZA,
+}
+
+/** The SMS log's filters; the default shows everything. */
+data class LogFilter(
+    val text: String = "",
+    /** Inclusive; either end may be open. */
+    val fromDate: LocalDate? = null,
+    val toDate: LocalDate? = null,
+    /** A time of day, inclusive; past midnight when [fromTime] is after [toTime]. */
+    val fromTime: LocalTime? = null,
+    val toTime: LocalTime? = null,
+    /** SIM slots to show; empty means all. */
+    val sims: Set<Int> = emptySet(),
+    /** Only SMS in this state; null means all. */
+    val state: Outcome? = null,
+) {
+  /** True when only the state chip, or nothing, narrows the list. */
+  val isEmpty: Boolean
+    get() = text.isBlank() && fromDate == null && toDate == null && (fromTime == null || toTime == null) && sims.isEmpty()
+}
+
+/** Whether [entry] passes every filter but the state chip, which [LogFilter.state] adds on top. */
+fun LogFilter.matchesExceptState(entry: LoggedSms, zone: ZoneId = ZoneId.systemDefault()): Boolean {
+  val at = Instant.ofEpochMilli(entry.receivedAt).atZone(zone)
+  val date = at.toLocalDate()
+  if (fromDate != null && date < fromDate) return false
+  if (toDate != null && date > toDate) return false
+  if (fromTime != null && toTime != null && !timeInRange(at.toLocalTime(), fromTime, toTime)) return false
+  if (sims.isNotEmpty() && entry.slotIndex !in sims) return false
+  val words = text.trim().lowercase(Locale.getDefault()).split(Regex("\\s+")).filter { it.isNotEmpty() }
+  if (words.isNotEmpty()) {
+    val haystack = (entry.sender + " " + entry.body).lowercase(Locale.getDefault())
+    if (words.any { it !in haystack }) return false
+  }
+  return true
+}
+
+fun LogFilter.matches(entry: LoggedSms, zone: ZoneId = ZoneId.systemDefault()) =
+    (state == null || entry.state == state) && matchesExceptState(entry, zone)
+
+fun List<LoggedSms>.sortedBy(sort: LogSort): List<LoggedSms> =
+    when (sort) {
+      LogSort.NEWEST -> sortedByDescending { it.receivedAt }
+      LogSort.OLDEST -> sortedBy { it.receivedAt }
+      LogSort.SENDER_AZ -> sortedWith(compareBy<LoggedSms, String>(String.CASE_INSENSITIVE_ORDER) { it.sender }.thenByDescending { it.receivedAt })
+      LogSort.SENDER_ZA ->
+          sortedWith(compareByDescending<LoggedSms, String>(String.CASE_INSENSITIVE_ORDER) { it.sender }.thenByDescending { it.receivedAt })
+    }
 
 /** Counts by state, for the log's filter chips and the home page. */
 data class LogCounts(val all: Int = 0, val sent: Int = 0, val skipped: Int = 0, val failed: Int = 0) {

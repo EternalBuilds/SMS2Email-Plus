@@ -97,13 +97,7 @@ suspend fun resend(context: Context, ids: Collection<String>, options: ResendOpt
     val results = deliver(appContext, entry.toEvent(), targets, options.applyFilters)
     val updated = entry.copy(results = mergeResults(entry.results, results), resentAt = System.currentTimeMillis())
     saveToLog(appContext, updated, config.log)
-    summary +=
-        ResendSummary(
-            sms = 1,
-            sent = results.count { it.outcome == Outcome.SENT },
-            failed = results.count { it.outcome == Outcome.FAILED },
-            skipped = results.count { it.outcome == Outcome.SKIPPED },
-        )
+    summary += ResendSummary(sms = 1, failedSms = if (results.any { it.outcome == Outcome.FAILED }) 1 else 0)
   }
   return summary
 }

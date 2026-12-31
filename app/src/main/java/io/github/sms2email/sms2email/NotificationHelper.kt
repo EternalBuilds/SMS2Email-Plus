@@ -56,14 +56,14 @@ fun notifySmsForwarding(
 
 /** After the notification's Resend: how it went, in the same notification. */
 fun notifyResent(context: Context, eventId: String, summary: io.github.sms2email.sms2email.log.ResendSummary) {
-  val ok = summary.failed == 0 && summary.noTarget == 0
+  // Just the outcome; which forward failed and why is on the SMS's page in the SMS log.
   notify(
       context,
       notificationId(eventId),
-      if (ok) "SMS resent" else "Resending failed",
       summary.describe(),
-      if (ok) android.R.drawable.ic_dialog_email else android.R.drawable.ic_dialog_alert,
-      action = if (summary.failed > 0) resendAction(context, eventId) else null,
+      if (summary.ok) "The SMS log has the details." else "Open the SMS log to see why.",
+      if (summary.ok) android.R.drawable.ic_dialog_email else android.R.drawable.ic_dialog_alert,
+      action = if (summary.failedSms > 0) resendAction(context, eventId) else null,
   )
 }
 

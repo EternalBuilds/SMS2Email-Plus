@@ -1,5 +1,6 @@
 package io.github.sms2email.sms2email.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -21,8 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -30,29 +32,37 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SimCard
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,59 +74,61 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.eternalbuilds.kit.ui.Banner
+import io.github.eternalbuilds.kit.ui.BannerTone
 import io.github.eternalbuilds.kit.ui.BottomActions
-import io.github.eternalbuilds.kit.ui.Chevron
+import io.github.eternalbuilds.kit.ui.ChipChoice
 import io.github.eternalbuilds.kit.ui.ConfirmDialog
 import io.github.eternalbuilds.kit.ui.CountField
+import io.github.eternalbuilds.kit.ui.DateRangeChip
 import io.github.eternalbuilds.kit.ui.ErrorText
+import io.github.eternalbuilds.kit.ui.FilterChipRow
 import io.github.eternalbuilds.kit.ui.Footer
+import io.github.eternalbuilds.kit.ui.MultiChoiceChip
+import io.github.eternalbuilds.kit.ui.ResultCount
 import io.github.eternalbuilds.kit.ui.RowDivider
+import io.github.eternalbuilds.kit.ui.SearchBox
 import io.github.eternalbuilds.kit.ui.SectionCard
 import io.github.eternalbuilds.kit.ui.SectionHeader
 import io.github.eternalbuilds.kit.ui.SettingsPage
+import io.github.eternalbuilds.kit.ui.SortChip
+import io.github.eternalbuilds.kit.ui.TimeRangeChip
+import io.github.eternalbuilds.kit.ui.formatDayHeading
+import io.github.eternalbuilds.kit.ui.formatMediumDate
+import io.github.eternalbuilds.kit.ui.formatTimeOfDay
 import io.github.eternalbuilds.kit.ui.pageBackground
 import io.github.eternalbuilds.kit.ui.transparentListItem
-import io.github.sms2email.sms2email.log.LogCounts
+import io.github.sms2email.sms2email.log.ForwardResult
+import io.github.sms2email.sms2email.log.LogSort
 import io.github.sms2email.sms2email.log.LoggedSms
 import io.github.sms2email.sms2email.log.Outcome
 import io.github.sms2email.sms2email.log.ResendOptions
-import io.github.sms2email.sms2email.log.counts
+import io.github.sms2email.sms2email.log.matches
+import io.github.sms2email.sms2email.log.matchesExceptState
+import io.github.sms2email.sms2email.log.sortedBy
 import io.github.sms2email.sms2email.preferences.EmailPreference
-import io.github.sms2email.sms2email.preferences.LogSettings
 import io.github.sms2email.sms2email.preferences.MAX_LOG_DAYS
+import io.github.sms2email.sms2email.send.hasActiveRules
 import io.github.sms2email.sms2email.ui.state.LogSettingsViewModel
 import io.github.sms2email.sms2email.ui.state.MessageLogViewModel
 import io.github.sms2email.sms2email.ui.state.settings
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 // ---------------------------------------------------------------------------------------------
-// The message log: the list of kept SMS, one SMS's page, the Resend sheet both of them use, and
-// the log's section on the Settings page. See log/MessageLog.kt for what is kept and why.
+// The SMS log: the list of kept SMS with the same filter row as AudioRecords (from the kit), one
+// SMS's page, the Resend sheet both use, and the SMS log settings page. See log/MessageLog.kt
+// for what is kept and why.
 // ---------------------------------------------------------------------------------------------
-
-private val TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
-private val DAY = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.ENGLISH)
-private val WHEN = DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH)
 
 private fun zoned(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
-
-private fun dayLabel(day: LocalDate): String {
-  val today = LocalDate.now()
-  return when (day) {
-    today -> "Today"
-    today.minusDays(1) -> "Yesterday"
-    else -> DAY.format(day)
-  }
-}
 
 /** "Forward 2" for a current forward, by its place on the home page; null once it was removed. */
 private fun forwardName(id: String, forwards: List<EmailPreference>): String? =
@@ -132,6 +144,25 @@ private fun stateLine(entry: LoggedSms, forwards: List<EmailPreference>): String
     Outcome.SKIPPED -> if (entry.results.isEmpty()) "No forward was on" else "Skipped by every forward"
   }
 }
+
+private fun sortLabel(s: LogSort) =
+    when (s) {
+      LogSort.NEWEST -> "Newest first"
+      LogSort.OLDEST -> "Oldest first"
+      LogSort.SENDER_AZ -> "Sender, A to Z"
+      LogSort.SENDER_ZA -> "Sender, Z to A"
+    }
+
+private fun stateName(state: Outcome?) =
+    when (state) {
+      null -> "All"
+      Outcome.FAILED -> "Failed"
+      Outcome.SKIPPED -> "Skipped"
+      Outcome.SENT -> "Sent"
+    }
+
+/** Whether a forward has anything a resend's "Follow forward filters" would apply. */
+private fun EmailPreference.hasFilterSettings() = filters.hasActiveRules() || inputs.any { !it.enabled }
 
 @Composable
 private fun outcomeLook(outcome: Outcome): Triple<ImageVector, Color, Color> =
@@ -164,27 +195,32 @@ private fun OutcomeIcon(outcome: Outcome, selected: Boolean = false) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onBack: () -> Unit) {
+internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onOpenSettings: () -> Unit, onBack: () -> Unit) {
+  val context = LocalContext.current
   val vm: MessageLogViewModel = viewModel { MessageLogViewModel(settings) }
+  LaunchedEffect(Unit) { vm.open(onlyFailed) }
   val state = vm.state.collectAsStateWithLifecycle().value ?: return
   val selected by vm.selected.collectAsStateWithLifecycle()
   val resending by vm.resending.collectAsStateWithLifecycle()
+  val filter by vm.filter.collectAsStateWithLifecycle()
+  val sort by vm.sort.collectAsStateWithLifecycle()
   ShowMessages(vm)
-  // The filter: null is All.
-  var filterName by rememberSaveable { mutableStateOf(if (onlyFailed) Outcome.FAILED.name else null) }
-  val filter = filterName?.let { Outcome.valueOf(it) }
   var resendIds by rememberSaveable { mutableStateOf<List<String>?>(null) }
   var confirmRemove by rememberSaveable { mutableStateOf(false) }
   var confirmClear by rememberSaveable { mutableStateOf(false) }
-  val counts = state.entries.counts()
-  val shown = state.entries.filter { filter == null || it.state == filter }
+
+  // The state chips count what the other filters leave; the list also applies the state chip.
+  val narrowed = state.entries.filter { filter.matchesExceptState(it) }
+  val shown = narrowed.filter { filter.state == null || it.state == filter.state }.sortedBy(sort)
+  val failedShown = shown.filter { it.state == Outcome.FAILED }
+  val sims = state.entries.mapNotNull { it.slotIndex }.distinct().sorted()
   val selecting = selected.isNotEmpty()
-  // An entry that went away (resent, removed, expired) leaves the selection too.
+  // An entry that went away (resent, cleared, expired) leaves the selection too.
   LaunchedEffect(state.entries) {
     val ids = state.entries.map { it.id }.toSet()
     if (selected.any { it !in ids }) vm.select(selected.filter { it in ids })
   }
-  androidx.activity.compose.BackHandler(enabled = selecting) { vm.clearSelection() }
+  BackHandler(enabled = selecting) { vm.clearSelection() }
 
   Scaffold(
       snackbarHost = { AppSnackbarHost() },
@@ -208,7 +244,10 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onBack:
                 navigationIcon = {
                   IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
                 },
-                title = { Text("Message log") },
+                title = { Text("SMS log") },
+                actions = {
+                  IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, contentDescription = "SMS log settings") }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = pageBackground()),
             )
           }
@@ -235,18 +274,19 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onBack:
                 ) {
                   Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                   Spacer(Modifier.width(8.dp))
-                  Text("Remove", maxLines = 1)
+                  Text("Clear logs", maxLines = 1)
                 }
               }
           state.entries.isNotEmpty() ->
-              BottomActions(removeLabel = "Clear log", onRemove = { confirmClear = true }) {
-                if (counts.failed > 0) {
+              BottomActions(removeLabel = "Clear all logs", onRemove = { confirmClear = true }) {
+                // Only the failed SMS the list shows now, so a filter narrows what is resent.
+                if (failedShown.isNotEmpty()) {
                   Button(
-                      onClick = { resendIds = state.entries.filter { it.state == Outcome.FAILED }.map { it.id } },
+                      onClick = { resendIds = failedShown.map { it.id } },
                       enabled = !resending,
                       modifier = Modifier.fillMaxWidth().height(52.dp),
                   ) {
-                    Text(if (resending) "Resending…" else "Resend all failed (${counts.failed})")
+                    Text(if (resending) "Resending…" else "Resend ${failedShown.size} failed SMS")
                   }
                 }
               }
@@ -254,32 +294,112 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onBack:
       },
       containerColor = pageBackground(),
   ) { padding ->
+    // Off and nothing kept from before: the whole page says so, with the way to turn it on.
+    if (!state.log.isOn && state.entries.isEmpty()) {
+      Column(
+          Modifier.fillMaxSize().padding(padding).padding(32.dp),
+          verticalArrangement = Arrangement.Center,
+          horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Icon(
+            Icons.Outlined.History,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(56.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        Text("SMS logging is off", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Turn it on to keep failed, skipped or sent SMS here and resend them.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onOpenSettings) { Text("Turn on in settings") }
+      }
+      return@Scaffold
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
     ) {
+      // Off, but SMS kept from before are still here.
+      if (!state.log.isOn) {
+        item(key = "off", contentType = "off") {
+          Banner(
+              BannerTone.NEUTRAL,
+              "SMS logging is off",
+              "New SMS aren't kept.",
+              modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+              action = "Settings",
+              onAction = onOpenSettings,
+          )
+        }
+      }
       item(key = "filters", contentType = "filters") {
-        FilterChips(filter, counts) { filterName = it?.name }
+        Column(Modifier.padding(horizontal = 16.dp)) {
+          SearchBox(filter.text, { t -> vm.changeFilter { it.copy(text = t) } }, "Search SMS")
+          FilterChipRow {
+            SortChip(sort, LogSort.entries, { sortLabel(it) }, vm::changeSort)
+            DateRangeChip(filter.fromDate, filter.toDate) { from, to -> vm.changeFilter { it.copy(fromDate = from, toDate = to) } }
+            TimeRangeChip(filter.fromTime, filter.toTime) { from, to -> vm.changeFilter { it.copy(fromTime = from, toTime = to) } }
+            if (sims.size > 1) {
+              MultiChoiceChip(
+                  label = "SIM",
+                  icon = Icons.Outlined.SimCard,
+                  choices = sims.map { ChipChoice(it, "SIM ${it + 1}") },
+                  selected = filter.sims,
+                  manyLabel = { "$it SIMs" },
+                  onChange = { slots -> vm.changeFilter { it.copy(sims = slots) } },
+              )
+            }
+          }
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (option in listOf(null, Outcome.FAILED, Outcome.SKIPPED, Outcome.SENT)) {
+              val count = if (option == null) narrowed.size else narrowed.count { it.state == option }
+              FilterChip(
+                  selected = filter.state == option,
+                  onClick = { vm.changeFilter { it.copy(state = option) } },
+                  label = { Text("${stateName(option)} $count") },
+              )
+            }
+          }
+          ResultCount(
+              when {
+                state.entries.isEmpty() -> ""
+                filter.isEmpty && filter.state == null -> "${state.entries.size} SMS"
+                else -> "${shown.size} of ${state.entries.size}"
+              })
+        }
       }
       if (shown.isEmpty()) {
         item(key = "empty", contentType = "empty") {
           Footer(
               when {
-                !state.log.isOn && state.entries.isEmpty() -> "The message log is off. Turn it on in Settings."
-                state.entries.isEmpty() -> "No SMS yet. ${keptLine(state.log)}"
-                else -> "No ${filter?.name?.lowercase()} SMS."
-              })
+                state.entries.isEmpty() -> "No SMS logged yet."
+                else -> "No SMS match these filters."
+              },
+              Modifier.padding(horizontal = 16.dp),
+          )
         }
       }
-      // By day, newest first, each day in its own card.
-      shown.groupBy { zoned(it.receivedAt).toLocalDate() }.forEach { (day, entries) ->
-        item(key = "day-$day", contentType = "day") {
-          Column {
-            SectionHeader("${dayLabel(day)} · ${entries.size}")
+      // By day for the date orders, by sender for the sender orders; each group in its own card.
+      val bySender = sort == LogSort.SENDER_AZ || sort == LogSort.SENDER_ZA
+      val groups =
+          if (bySender) shown.groupBy { it.sender }.map { (k, v) -> "s:$k" to (k to v) }
+          else shown.groupBy { zoned(it.receivedAt).toLocalDate() }.map { (d, v) -> "d:$d" to (formatDayHeading(context, d) to v) }
+      for ((key, group) in groups) {
+        val (heading, entries) = group
+        item(key = key, contentType = "group") {
+          Column(Modifier.padding(horizontal = 16.dp)) {
+            SectionHeader("$heading · ${entries.size}")
             SectionCard {
               entries.forEachIndexed { i, entry ->
                 if (i > 0) RowDivider()
                 val isSelected = entry.id in selected
+                val at = zoned(entry.receivedAt)
                 ListItem(
                     modifier =
                         Modifier.combinedClickable(
@@ -287,9 +407,7 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onBack:
                             onLongClick = { vm.toggle(entry.id) },
                         ),
                     colors =
-                        if (isSelected)
-                            androidx.compose.material3.ListItemDefaults.colors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                        if (isSelected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                         else transparentListItem(),
                     leadingContent = { OutcomeIcon(entry.state, isSelected) },
                     headlineContent = { Text(entry.sender, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -300,7 +418,14 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onBack:
                         if (entry.state == Outcome.FAILED) ErrorText(line, topPadding = 2.dp) else Text(line)
                       }
                     },
-                    trailingContent = { Text(TIME.format(zoned(entry.receivedAt)), style = MaterialTheme.typography.labelMedium) },
+                    trailingContent = {
+                      Text(
+                          // Grouped by sender, the day isn't in the heading, so the row shows it.
+                          if (bySender) formatMediumDate(at.toLocalDate()) + "\n" + formatTimeOfDay(context, at.toLocalTime())
+                          else formatTimeOfDay(context, at.toLocalTime()),
+                          style = MaterialTheme.typography.labelMedium,
+                      )
+                    },
                 )
               }
             }
@@ -324,63 +449,29 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onBack:
   }
   if (confirmRemove) {
     ConfirmDialog(
-        title = if (selected.size == 1) "Remove this SMS from the log?" else "Remove ${selected.size} SMS from the log?",
-        text = "They are only removed from SMS2Email+'s log. Your messages app keeps its own copy.",
-        confirmLabel = "Remove",
+        title = if (selected.size == 1) "Clear this log?" else "Clear ${selected.size} logs?",
+        text = "Only SMS2Email+'s log is cleared. Your messages app keeps its own copy of each SMS.",
+        confirmLabel = "Clear",
         onConfirm = { vm.remove(selected) },
         onDismiss = { confirmRemove = false },
     )
   }
   if (confirmClear) {
     ConfirmDialog(
-        title = "Clear the message log?",
-        text = "All ${counts.all} SMS are removed from SMS2Email+'s log. Your messages app keeps its own copy.",
-        confirmLabel = "Clear",
+        title = "Clear all logs?",
+        text = "All ${state.entries.size} SMS are cleared from SMS2Email+'s log. Your messages app keeps its own copy.",
+        confirmLabel = "Clear all",
         onConfirm = vm::clear,
         onDismiss = { confirmClear = false },
     )
   }
 }
 
-@Composable
-private fun FilterChips(filter: Outcome?, counts: LogCounts, onFilter: (Outcome?) -> Unit) {
-  FlowRow(
-      modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    for (option in listOf(null, Outcome.FAILED, Outcome.SKIPPED, Outcome.SENT)) {
-      val name =
-          when (option) {
-            null -> "All"
-            Outcome.FAILED -> "Failed"
-            Outcome.SKIPPED -> "Skipped"
-            Outcome.SENT -> "Sent"
-          }
-      FilterChip(
-          selected = filter == option,
-          onClick = { onFilter(option) },
-          label = { Text("$name ${counts.of(option)}") },
-      )
-    }
-  }
-}
-
-/** What the log keeps, such as "Failed SMS are kept for 30 days." */
-private fun keptLine(log: LogSettings): String {
-  val kinds =
-      listOfNotNull("failed".takeIf { log.keepFailed }, "skipped".takeIf { log.keepSkipped }, "sent".takeIf { log.keepSent })
-  if (kinds.isEmpty()) return "The message log is off."
-  val what = kinds.joinToString(", ").replaceFirstChar { it.uppercase() }.let {
-    val i = it.lastIndexOf(", ")
-    if (i < 0) it else it.substring(0, i) + " and " + it.substring(i + 2)
-  }
-  return "$what SMS are kept " + if (log.keepDays == 0) "until you remove them." else "for ${log.keepDays} ${if (log.keepDays == 1) "day" else "days"}."
-}
-
 // --- One SMS --------------------------------------------------------------------------------
 
 @Composable
 internal fun LogEntryPage(id: String, onBack: () -> Unit) {
+  val context = LocalContext.current
   val vm: MessageLogViewModel = viewModel { MessageLogViewModel(settings) }
   val state = vm.state.collectAsStateWithLifecycle().value ?: return
   val resending by vm.resending.collectAsStateWithLifecycle()
@@ -388,7 +479,8 @@ internal fun LogEntryPage(id: String, onBack: () -> Unit) {
   val entry = state.entries.firstOrNull { it.id == id }
   var resendOpen by rememberSaveable { mutableStateOf(false) }
   var confirmRemove by rememberSaveable { mutableStateOf(false) }
-  // Once it leaves the log (removed, or resent into a state the log doesn't keep), close.
+  var shownResult by rememberSaveable { mutableStateOf<String?>(null) }
+  // Once it leaves the log (cleared, or resent into a state the log doesn't keep), close.
   var seen by rememberSaveable { mutableStateOf(false) }
   LaunchedEffect(entry == null) {
     if (entry != null) seen = true else if (seen) onBack()
@@ -397,12 +489,14 @@ internal fun LogEntryPage(id: String, onBack: () -> Unit) {
     SettingsPage("SMS", onBack, LocalSnackbarHostState.current) { Footer("This SMS is no longer in the log.") }
     return
   }
+  val at = zoned(entry.receivedAt)
+  // The sender is the page's title, so the message card only has the text and when it came.
   SettingsPage(
       title = entry.sender,
       onBack = onBack,
       snackbar = LocalSnackbarHostState.current,
       bottomBar = {
-        BottomActions(removeLabel = "Remove from log", onRemove = { confirmRemove = true }) {
+        BottomActions(removeLabel = "Clear this log", onRemove = { confirmRemove = true }) {
           Button(onClick = { resendOpen = true }, enabled = !resending, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             Text(if (resending) "Resending…" else "Resend")
           }
@@ -416,8 +510,7 @@ internal fun LogEntryPage(id: String, onBack: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Text(
             listOfNotNull(
-                    "From ${entry.sender}",
-                    WHEN.format(zoned(entry.receivedAt)),
+                    formatMediumDate(at.toLocalDate()) + ", " + formatTimeOfDay(context, at.toLocalTime()),
                     entry.slotIndex?.let { "SIM ${it + 1}" },
                 )
                 .joinToString(" · "),
@@ -435,41 +528,34 @@ internal fun LogEntryPage(id: String, onBack: () -> Unit) {
         if (i > 0) RowDivider()
         ListItem(
             colors = transparentListItem(),
-            leadingContent = { OutcomeIcon(r.outcome) },
             overlineContent = { Text(forwardName(r.forwardId, state.forwards) ?: "Removed forward") },
             headlineContent = { Text(r.label.ifBlank { "No address" }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            supportingContent = {
-              val at = if (r.at > 0) TIME.format(zoned(r.at)) else null
-              when (r.outcome) {
-                Outcome.SENT -> Text(listOfNotNull("Sent", at).joinToString(" · "))
-                Outcome.SKIPPED -> Text("Skipped: ${r.detail.ifBlank { "by its settings" }}")
-                // Mail servers send multi-line errors; one paragraph of at most 4 lines reads better.
-                Outcome.FAILED -> {
-                  val detail = r.detail.replace(Regex("\\s+"), " ").trim().ifBlank { "unknown error" }
-                  Row(Modifier.padding(top = 2.dp)) {
-                    Icon(
-                        Icons.Outlined.ErrorOutline,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 1.dp, end = 6.dp).size(16.dp),
-                    )
-                    Text(
-                        "Failed: $detail",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                  }
-                }
-              }
-            },
+            // A mark only; the error or the reason opens from it.
+            trailingContent = { ResultMark(r) { shownResult = r.forwardId } },
         )
       }
     }
-    if (entry.resentAt > 0) Footer("Last resent ${WHEN.format(zoned(entry.resentAt))}")
+    if (entry.resentAt > 0) {
+      val resent = zoned(entry.resentAt)
+      Footer("Last resent ${formatMediumDate(resent.toLocalDate())}, ${formatTimeOfDay(context, resent.toLocalTime())}")
+    }
   }
 
+  shownResult?.let { forwardId ->
+    val r = entry.results.firstOrNull { it.forwardId == forwardId }
+    if (r == null) {
+      shownResult = null
+    } else {
+      val name = forwardName(r.forwardId, state.forwards) ?: "The forward"
+      AlertDialog(
+          onDismissRequest = { shownResult = null },
+          icon = { Icon(outcomeLook(r.outcome).first, contentDescription = null) },
+          title = { Text(if (r.outcome == Outcome.FAILED) "$name couldn't send it" else "$name skipped it") },
+          text = { SelectionContainer { Text(r.detail.ifBlank { if (r.outcome == Outcome.FAILED) "Unknown error" else "Its settings left it out" }) } },
+          confirmButton = { TextButton(onClick = { shownResult = null }) { Text("Close") } },
+      )
+    }
+  }
   if (resendOpen) {
     ResendSheet(
         entries = listOf(entry),
@@ -483,22 +569,45 @@ internal fun LogEntryPage(id: String, onBack: () -> Unit) {
   }
   if (confirmRemove) {
     ConfirmDialog(
-        title = "Remove this SMS from the log?",
-        text = "It is only removed from SMS2Email+'s log. Your messages app keeps its own copy.",
-        confirmLabel = "Remove",
+        title = "Clear this log?",
+        text = "Only SMS2Email+'s log is cleared. Your messages app keeps its own copy of the SMS.",
+        confirmLabel = "Clear",
         onConfirm = { vm.remove(setOf(entry.id)) },
         onDismiss = { confirmRemove = false },
     )
   }
 }
 
+/** Sent, failed or skipped, as a mark; failed and skipped open what happened. */
+@Composable
+private fun ResultMark(r: ForwardResult, onOpen: () -> Unit) {
+  when (r.outcome) {
+    Outcome.SENT -> Icon(Icons.Outlined.CheckCircle, contentDescription = "Sent", tint = MaterialTheme.colorScheme.primary)
+    Outcome.FAILED ->
+        IconButton(onClick = onOpen) {
+          Icon(Icons.Outlined.ErrorOutline, contentDescription = "Failed, show the error", tint = MaterialTheme.colorScheme.error)
+        }
+    Outcome.SKIPPED ->
+        IconButton(onClick = onOpen) {
+          Icon(Icons.Outlined.Block, contentDescription = "Skipped, show why", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+  }
+}
+
 // --- Resend -----------------------------------------------------------------------------------
 
+private enum class SendTo {
+  FAILED,
+  SKIPPED,
+  ALL,
+  SELECTED,
+}
+
 /**
- * Where to resend [entries], and whether the forwards' SIM choice and filters apply. Every
- * choice is a checkbox and they add up: for several SMS, the forwards each one failed on and the
- * ones that skipped it, plus any forwards picked here for all of them. For one SMS, just the
- * forwards, with the ones it failed on (or else skipped) ticked.
+ * Where to resend [entries]. One choice: where each failed, where each was skipped (each only
+ * when it applies), all forwards, or selected forwards, picked with chips. With a single
+ * forward there is nothing to choose, so only "Follow forward filters" is left, and that only
+ * when the forwards have filters or a SIM choice.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -508,100 +617,106 @@ private fun ResendSheet(
     onDismiss: () -> Unit,
     onResend: (ResendOptions) -> Unit,
 ) {
-  val single = entries.singleOrNull()
+  val one = entries.size == 1
   val usable = forwards.filter { it.isConfigured() }
-  val anyFailed = entries.count { it.forwardsWith(Outcome.FAILED).isNotEmpty() }
-  val anySkipped = entries.count { it.forwardsWith(Outcome.SKIPPED).isNotEmpty() }
-  var failed by rememberSaveable { mutableStateOf(single == null && anyFailed > 0) }
-  var skipped by rememberSaveable { mutableStateOf(single == null && anyFailed == 0 && anySkipped > 0) }
-  var chosen by rememberSaveable {
-    mutableStateOf(
-        if (single == null) emptyList()
-        else (single.forwardsWith(Outcome.FAILED).ifEmpty { single.forwardsWith(Outcome.SKIPPED) })
-            .filter { id -> usable.any { it.id == id } })
-  }
+  val anyFailed = entries.any { it.forwardsWith(Outcome.FAILED).isNotEmpty() }
+  val anySkipped = entries.any { it.forwardsWith(Outcome.SKIPPED).isNotEmpty() }
+  val choices = listOfNotNull(SendTo.FAILED.takeIf { anyFailed }, SendTo.SKIPPED.takeIf { anySkipped }, SendTo.ALL, SendTo.SELECTED)
+  var sendToName by rememberSaveable { mutableStateOf(choices.first().name) }
+  val sendTo = SendTo.valueOf(sendToName)
+  var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
   var applyFilters by rememberSaveable { mutableStateOf(true) }
-  val options = ResendOptions(failed, skipped, chosen.toSet(), applyFilters)
+  val options =
+      if (usable.size == 1) {
+        ResendOptions(forwardIds = setOf(usable.single().id), applyFilters = applyFilters)
+      } else {
+        when (sendTo) {
+          SendTo.FAILED -> ResendOptions(failed = true, applyFilters = applyFilters)
+          SendTo.SKIPPED -> ResendOptions(skipped = true, applyFilters = applyFilters)
+          SendTo.ALL -> ResendOptions(forwardIds = usable.map { it.id }.toSet(), applyFilters = applyFilters)
+          SendTo.SELECTED -> ResendOptions(forwardIds = chosen.toSet(), applyFilters = applyFilters)
+        }
+      }
+  val filtersMatter = usable.any { it.hasFilterSettings() }
 
   ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
       Text(
-          if (single != null) "Resend SMS" else "Resend ${entries.size} SMS",
+          if (one) "Resend SMS" else "Resend ${entries.size} SMS",
           style = MaterialTheme.typography.titleLarge,
-          modifier = Modifier.padding(horizontal = 8.dp),
-      )
-      Text(
-          "With each forward's current settings.",
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
       )
-      SectionHeader("Send to")
-      SectionCard {
-        if (single == null) {
-          CheckLine("Where each one failed", "$anyFailed of ${entries.size} SMS", failed, enabled = anyFailed > 0) { failed = it }
-          RowDivider()
-          CheckLine("Where each one was skipped", "$anySkipped of ${entries.size} SMS", skipped, enabled = anySkipped > 0) {
-            skipped = it
-          }
-          RowDivider()
-        }
-        if (usable.size > 1) {
-          val all =
-              when (chosen.size) {
-                0 -> ToggleableState.Off
-                usable.size -> ToggleableState.On
-                else -> ToggleableState.Indeterminate
-              }
-          ListItem(
-              modifier = Modifier.clickable { chosen = if (all == ToggleableState.On) emptyList() else usable.map { it.id } },
-              colors = transparentListItem(),
-              headlineContent = { Text(if (single == null) "All forwards, for every SMS" else "All forwards") },
-              trailingContent = { TriStateCheckbox(state = all, onClick = null) },
-          )
-          RowDivider()
-        }
-        usable.forEachIndexed { i, forward ->
-          if (i > 0) RowDivider()
-          val before = single?.results?.firstOrNull { it.forwardId == forward.id }?.outcome
-          CheckLine(
-              forwardName(forward.id, forwards) ?: "Forward",
-              listOfNotNull(
-                      forward.recipients.joinToString(", "),
-                      when (before) {
-                        Outcome.FAILED -> "failed before"
-                        Outcome.SKIPPED -> "skipped it before"
-                        Outcome.SENT -> "sent it before"
-                        null -> null
-                      },
-                      "off".takeIf { !forward.enabled },
+      if (!one) {
+        Spacer(Modifier.height(8.dp))
+        Banner(
+            BannerTone.WARN,
+            "Some may fail",
+            "Email providers limit how many emails can be sent in a short time, so resending many SMS at once may fail.",
+        )
+      }
+      if (usable.isEmpty()) {
+        Footer("No forward is fully set up.")
+      } else if (usable.size > 1) {
+        SectionHeader("Send to forwards")
+        SectionCard(Modifier.selectableGroup()) {
+          choices.forEachIndexed { i, choice ->
+            if (i > 0) RowDivider()
+            ListItem(
+                modifier = Modifier.selectable(selected = sendTo == choice, role = Role.RadioButton) { sendToName = choice.name },
+                colors = transparentListItem(),
+                headlineContent = {
+                  Text(
+                      when (choice) {
+                        SendTo.FAILED -> if (one) "Where it failed" else "Where each one failed"
+                        SendTo.SKIPPED -> if (one) "Where it was skipped" else "Where each one was skipped"
+                        SendTo.ALL -> "All forwards"
+                        SendTo.SELECTED -> "Selected forwards"
+                      })
+                },
+                leadingContent = { RadioButton(selected = sendTo == choice, onClick = null) },
+            )
+            if (choice == SendTo.SELECTED && sendTo == SendTo.SELECTED) {
+              FlowRow(
+                  Modifier.padding(start = 72.dp, end = 16.dp, bottom = 12.dp),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                for (forward in usable) {
+                  val on = forward.id in chosen
+                  FilterChip(
+                      selected = on,
+                      onClick = { chosen = if (on) chosen - forward.id else chosen + forward.id },
+                      label = { Text(forwardName(forward.id, forwards) ?: forward.recipients.firstOrNull().orEmpty()) },
+                      leadingIcon = if (on) ({ Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }) else null,
                   )
-                  .joinToString(" · "),
-              forward.id in chosen,
-          ) { on -> chosen = if (on) chosen + forward.id else chosen - forward.id }
-        }
-        if (usable.isEmpty()) {
-          ListItem(colors = transparentListItem(), headlineContent = { Text("No forward is fully set up") })
+                }
+              }
+            }
+          }
         }
       }
-      SectionHeader("Rules")
-      SectionCard {
-        ListItem(
-            modifier = Modifier.clickable { applyFilters = !applyFilters },
-            colors = transparentListItem(),
-            headlineContent = { Text("Use SIM choice and filters") },
-            supportingContent = {
-              Text(
-                  if (applyFilters) "A forward whose SIM choice or filters don't take an SMS skips it"
-                  else "Sends even if a forward's SIM choice or filters would skip it")
-            },
-            trailingContent = { Switch(checked = applyFilters, onCheckedChange = null) },
-        )
+      if (filtersMatter && usable.isNotEmpty()) {
+        Spacer(Modifier.height(16.dp))
+        SectionCard {
+          ListItem(
+              modifier = Modifier.clickable { applyFilters = !applyFilters },
+              colors = transparentListItem(),
+              headlineContent = { Text("Follow forward filters") },
+              supportingContent = {
+                Text(
+                    when {
+                      !applyFilters -> "Send even if the SIM or message filters wouldn't"
+                      usable.size == 1 -> "Only send if the forward's SIM and message filters allow it"
+                      else -> "Only send to forwards whose SIM and message filters allow it"
+                    })
+              },
+              trailingContent = { Switch(checked = applyFilters, onCheckedChange = null) },
+          )
+        }
       }
       Spacer(Modifier.height(16.dp))
       Button(
           onClick = { onResend(options) },
-          enabled = !options.isEmpty,
+          enabled = usable.isNotEmpty() && !options.isEmpty,
           modifier = Modifier.fillMaxWidth().height(52.dp),
       ) {
         Text("Resend")
@@ -610,90 +725,80 @@ private fun ResendSheet(
   }
 }
 
-@Composable
-private fun CheckLine(title: String, text: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-  ListItem(
-      modifier = Modifier.clickable(enabled = enabled) { onChange(!checked) },
-      colors = transparentListItem(),
-      headlineContent = { Text(title) },
-      supportingContent = text?.takeIf { it.isNotBlank() }?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
-      trailingContent = { Checkbox(checked = checked, onCheckedChange = null, enabled = enabled) },
-  )
-}
-
 // --- Settings ---------------------------------------------------------------------------------
 
-/** The Message log group on the Settings page: what it keeps, for how long, and a way in. */
+/** Which SMS the log keeps and for how long; from Settings, or the gear on the SMS log. */
 @Composable
-internal fun LogSettingsSection(onOpenLog: () -> Unit) {
+internal fun LogSettingsPage(onBack: () -> Unit) {
   val vm: LogSettingsViewModel = viewModel { LogSettingsViewModel(settings) }
-  val log = vm.log.collectAsStateWithLifecycle().value ?: return
-  val counts by vm.counts.collectAsStateWithLifecycle()
+  val state = vm.state.collectAsStateWithLifecycle().value ?: return
+  val log = state.log
   // What is typed, so a half-typed number stays as it is; saved once it is a valid one.
   var daysText by rememberSaveable { mutableStateOf((if (log.keepDays == 0) DEFAULT_DAYS_SHOWN else log.keepDays).toString()) }
   val days = daysText.toIntOrNull()
   val daysError = days == null || days !in 1..MAX_LOG_DAYS
+  // With one forward, "at least 1 forward" says nothing, so the switches need no second line.
+  val many = state.forwardCount > 1
 
-  SectionHeader("Message log")
-  SectionCard {
-    SwitchLine("Keep failed SMS", "When a forward couldn't send it", log.keepFailed) { on -> vm.change { it.copy(keepFailed = on) } }
-    RowDivider()
-    SwitchLine("Keep skipped SMS", "When every forward's SIM choice or filters left it out", log.keepSkipped) { on ->
-      vm.change { it.copy(keepSkipped = on) }
-    }
-    RowDivider()
-    SwitchLine("Keep sent SMS", "When it was forwarded", log.keepSent) { on -> vm.change { it.copy(keepSent = on) } }
-    RowDivider()
-    SwitchLine("Keep forever", "Until you remove them", log.keepDays == 0) { on ->
-      vm.change { it.copy(keepDays = if (on) 0 else days?.takeIf { d -> d in 1..MAX_LOG_DAYS } ?: DEFAULT_DAYS_SHOWN) }
-    }
-    if (log.keepDays != 0) {
-      Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-        CountField(
-            text = daysText,
-            onTextChange = { t ->
-              daysText = t
-              t.toIntOrNull()?.takeIf { it in 1..MAX_LOG_DAYS }?.let { n -> vm.change { it.copy(keepDays = n) } }
-            },
-            range = 1..MAX_LOG_DAYS,
-            unit = if (days == 1) "day" else "days",
-            isError = daysError,
-        )
-        if (daysError) ErrorText("Keep them for 1 to $MAX_LOG_DAYS days, or forever.")
+  SettingsPage("SMS log", onBack, LocalSnackbarHostState.current) {
+    SectionHeader("Keep")
+    SectionCard {
+      SwitchLine("Failed SMS", "When at least 1 forward couldn't send it".takeIf { many }, log.keepFailed) { on ->
+        vm.change { it.copy(keepFailed = on) }
+      }
+      RowDivider()
+      SwitchLine("Skipped SMS", "When every forward skipped it".takeIf { many }, log.keepSkipped) { on ->
+        vm.change { it.copy(keepSkipped = on) }
+      }
+      RowDivider()
+      SwitchLine("Sent SMS", "When every forward that took it sent it".takeIf { many }, log.keepSent) { on ->
+        vm.change { it.copy(keepSent = on) }
       }
     }
-    RowDivider()
-    ListItem(
-        modifier = Modifier.clickable(onClick = onOpenLog),
-        colors = transparentListItem(),
-        leadingContent = { Icon(Icons.Outlined.History, contentDescription = null) },
-        headlineContent = { Text("Open message log") },
-        supportingContent = { Text(countsLine(counts)) },
-        trailingContent = { Chevron() },
-    )
+    SectionHeader("Keep for")
+    SectionCard {
+      Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val forever = log.keepDays == 0
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+          SegmentedButton(
+              selected = !forever,
+              onClick = { vm.change { it.copy(keepDays = days?.takeIf { d -> d in 1..MAX_LOG_DAYS } ?: DEFAULT_DAYS_SHOWN) } },
+              shape = SegmentedButtonDefaults.itemShape(0, 2),
+          ) { Text("Some days") }
+          SegmentedButton(
+              selected = forever,
+              onClick = { vm.change { it.copy(keepDays = 0) } },
+              shape = SegmentedButtonDefaults.itemShape(1, 2),
+          ) { Text("Forever") }
+        }
+        if (!forever) {
+          CountField(
+              text = daysText,
+              onTextChange = { t ->
+                daysText = t
+                t.toIntOrNull()?.takeIf { it in 1..MAX_LOG_DAYS }?.let { n -> vm.change { it.copy(keepDays = n) } }
+              },
+              range = 1..MAX_LOG_DAYS,
+              unit = if (days == 1) "day" else "days",
+              isError = daysError,
+          )
+          if (daysError) ErrorText("From 1 to $MAX_LOG_DAYS days.")
+        }
+      }
+    }
+    Footer("Kept only on this phone, encrypted. Turning one off keeps the SMS already in the log.")
   }
-  Footer("Kept only on this phone, encrypted. Turning one off keeps the SMS already in the log.")
 }
 
 private const val DEFAULT_DAYS_SHOWN = 30
 
-/** "3 failed · 12 sent", or "Empty". */
-internal fun countsLine(c: LogCounts): String =
-    listOfNotNull(
-            "${c.failed} failed".takeIf { c.failed > 0 },
-            "${c.skipped} skipped".takeIf { c.skipped > 0 },
-            "${c.sent} sent".takeIf { c.sent > 0 },
-        )
-        .joinToString(" · ")
-        .ifEmpty { "Empty" }
-
 @Composable
-private fun SwitchLine(title: String, text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchLine(title: String, text: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
   ListItem(
       modifier = Modifier.clickable { onChange(!checked) },
       colors = transparentListItem(),
       headlineContent = { Text(title) },
-      supportingContent = { Text(text) },
+      supportingContent = text?.let { { Text(it) } },
       trailingContent = { Switch(checked = checked, onCheckedChange = null) },
   )
 }

@@ -245,14 +245,20 @@ fun SettingsScreen(
               entry<SettingsKey> {
                 SettingsPage(
                     onOpenBackup = { backStack.add(BackupKey) },
-                    onOpenLog = { backStack.add(LogKey()) },
+                    onOpenLogSettings = { backStack.add(LogSettingsKey) },
                     onBack = ::pop,
                 )
               }
               entry<LogKey> { key ->
-                LogPage(onlyFailed = key.onlyFailed, onOpenEntry = { backStack.add(LogEntryKey(it)) }, onBack = ::pop)
+                LogPage(
+                    onlyFailed = key.onlyFailed,
+                    onOpenEntry = { backStack.add(LogEntryKey(it)) },
+                    onOpenSettings = { backStack.add(LogSettingsKey) },
+                    onBack = ::pop,
+                )
               }
               entry<LogEntryKey> { key -> LogEntryPage(id = key.id, onBack = ::pop) }
+              entry<LogSettingsKey> { LogSettingsPage(onBack = ::pop) }
               entry<BackupKey> {
                 BackupPage(onOpenSetup = { backStack.add(BackupSetupKey) }, onBack = ::pop)
               }
@@ -311,6 +317,9 @@ private fun HomePage(
         LargeTopAppBar(
             title = { Text("SMS2Email+") },
             actions = {
+              IconButton(onClick = { onOpenLog(false) }) {
+                Icon(Icons.Outlined.History, contentDescription = "SMS log")
+              }
               IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Outlined.Settings, contentDescription = "Settings")
               }
@@ -393,7 +402,7 @@ private fun HomePage(
         Banner(
             tone = BannerTone.WARN,
             title = if (state.log.failed == 1) "1 SMS couldn't be forwarded" else "${state.log.failed} SMS couldn't be forwarded",
-            text = "They're in the message log, ready to resend.",
+            text = "They're in the SMS log, ready to resend.",
             action = "View",
             onAction = { onOpenLog(true) },
         )
@@ -511,20 +520,6 @@ private fun HomePage(
         }
       }
 
-      // Shown while the log keeps anything, or still holds SMS from before it was turned off.
-      if (config.log.isOn || state.log.all > 0) {
-        SectionHeader("Message log")
-        SectionCard {
-          ListItem(
-              modifier = Modifier.clickable { onOpenLog(false) },
-              colors = transparentListItem(),
-              leadingContent = { Icon(Icons.Outlined.History, contentDescription = null) },
-              headlineContent = { Text("Message log") },
-              supportingContent = { Text(countsLine(state.log)) },
-              trailingContent = { Chevron() },
-          )
-        }
-      }
     }
   }
 }

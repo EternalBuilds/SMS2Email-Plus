@@ -356,7 +356,7 @@ internal fun AutoBackupSetup(
       }
       if (protect) Footer("A forgotten password can't be recovered, and backups made with it can't be imported.")
 
-      SectionHeader("Message log")
+      SectionHeader("SMS log")
       SectionCard {
         MessagesLine(messages, protected = protect, warningPadding = 16.dp) { messages = it }
       }
