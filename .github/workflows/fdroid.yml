@@ -1,4 +1,4 @@
-# When a release is published, asks the SMS2Email+ F-Droid repository to add it.
+# When a release is published, asks the EternalBuilds F-Droid repository to add it.
 # Can also be started by hand with a tag, for example to retry or to test the token.
 name: Publish to F-Droid repo
 
@@ -23,4 +23,4 @@ jobs:
           # Fine-grained token with "Actions: read and write" on the org's fdroid repo only.
           GH_TOKEN: ${{ secrets.FDROID_DISPATCH_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY_OWNER/fdroid" -f tag="$TAG"
+        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY_OWNER/fdroid" -f app=SMS2Email-Plus -f tag="$TAG"

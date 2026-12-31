@@ -190,7 +190,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FDROID_DISPATCH_TOKEN }}
           TAG: ${{ github.ref_name }}
-        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY_OWNER/fdroid" -f tag="$TAG"
+        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY_OWNER/fdroid" -f app=SMS2Email-Plus -f tag="$TAG"
 
       - name: Remove the keystore
         if: always()
