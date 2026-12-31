@@ -78,6 +78,7 @@ import io.github.eternalbuilds.kit.ui.BannerTone
 import io.github.eternalbuilds.kit.ui.Chevron
 import io.github.eternalbuilds.kit.ui.CountField
 import io.github.eternalbuilds.kit.ui.ErrorLines
+import io.github.eternalbuilds.kit.ui.ErrorText
 import io.github.eternalbuilds.kit.ui.Footer
 import io.github.eternalbuilds.kit.ui.RowDivider
 import io.github.eternalbuilds.kit.ui.SectionCard
@@ -371,7 +372,8 @@ internal fun AutoBackupSetup(
               unit = if (keep == 1) "backup" else "backups",
               isError = keepError != null,
           )
-          Box(Modifier.padding(top = 6.dp)) { ErrorLines(listOfNotNull(keepError)) }
+          // Only when there is an error, so the card stays evenly spaced around the field.
+          keepError?.let { ErrorText(it, Modifier.padding(top = 6.dp)) }
         }
       }
       Footer("Older automatic backups in the folder will be deleted. Other files won't be touched.")

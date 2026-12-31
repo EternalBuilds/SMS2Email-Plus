@@ -353,7 +353,8 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onOpenS
             )
           }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The same space under it as the kit's chip row, so the count sits as in AudioRecords.
+        FlowRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           for (option in listOf(null, Outcome.FAILED, Outcome.SKIPPED, Outcome.SENT)) {
             val count = if (option == null) narrowed.size else narrowed.count { it.state == option }
             FilterChip(
@@ -363,12 +364,16 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onOpenS
             )
           }
         }
+        // AudioRecords' count line has a size pill, which makes it taller; this padding gives the
+        // SMS log the same space above and below the count.
         ResultCount(
             when {
               state.entries.isEmpty() -> ""
               filter.isEmpty && filter.state == null -> "${state.entries.size} SMS"
               else -> "${shown.size} of ${state.entries.size}"
-            })
+            },
+            Modifier.padding(top = 10.dp, bottom = 14.dp),
+        )
       }
       if (shown.isEmpty()) {
         Footer(
