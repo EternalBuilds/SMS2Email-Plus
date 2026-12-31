@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="metadata/en-US/images/icon.png" alt="SMS2Email+ icon" width="128" />
+  <img src="docs/images/readme-icon.png" alt="SMS2Email+ icon" width="128" />
   <h1>SMS2Email+</h1>
   <p><strong>Forwards the SMS your phone receives to email, even when the app is closed, with SMS filtering and optional PGP encryption.</strong></p>
   <p>
