@@ -537,7 +537,17 @@ internal fun LogEntryPage(id: String, onBack: () -> Unit) {
       AlertDialog(
           onDismissRequest = { shownResult = null },
           icon = { Icon(outcomeLook(r.outcome).first, contentDescription = null) },
-          text = { SelectionContainer { Text(r.detail.ifBlank { if (r.outcome == Outcome.FAILED) "Unknown error" else "Its settings left it out" }) } },
+          text = {
+            // A short reason reads best centred under the icon; a long server error stays left-aligned.
+            val failed = r.outcome == Outcome.FAILED
+            SelectionContainer {
+              Text(
+                  r.detail.ifBlank { if (failed) "Unknown error" else "Its settings left it out" },
+                  textAlign = if (failed) TextAlign.Start else TextAlign.Center,
+                  modifier = Modifier.fillMaxWidth(),
+              )
+            }
+          },
           confirmButton = { TextButton(onClick = { shownResult = null }) { Text("Close") } },
       )
     }

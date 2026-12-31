@@ -363,7 +363,7 @@ internal fun AutoBackupSetup(
 
       SectionHeader("Keep last")
       SectionCard {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
           CountField(
               text = keepText,
               onTextChange = { keepText = it },
