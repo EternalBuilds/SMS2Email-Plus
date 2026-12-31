@@ -32,7 +32,7 @@
 ## Download
 
 <p align="center">
-  <a href="https://eternalbuilds.github.io/FDroid/repo/"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="80" align="center" /></a>
+  <a href="https://eternalbuilds.github.io/fdroid/repo/"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="80" align="center" /></a>
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/EternalBuilds/SMS2Email-Plus"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="80" align="center" /></a>
 </p>
 
@@ -45,7 +45,7 @@ SMS2Email+ has its own F-Droid repository, so updates arrive as soon as they're 
     <td align="center"><img src="docs/images/fdroid-repo-qr.png" alt="QR code for the SMS2Email+ F-Droid repository" width="180" /></td>
     <td>
       <strong>Repository</strong><br />
-      <a href="https://eternalbuilds.github.io/FDroid/repo?fingerprint=40266435d93dcc5a08178034f78dc7554aebb77d9beddb9a6391e3ac6c272e9c"><code>https://eternalbuilds.github.io/FDroid/repo</code></a><br /><br />
+      <a href="https://eternalbuilds.github.io/fdroid/repo?fingerprint=40266435d93dcc5a08178034f78dc7554aebb77d9beddb9a6391e3ac6c272e9c"><code>https://eternalbuilds.github.io/fdroid/repo</code></a><br /><br />
       <strong>Fingerprint (SHA-256)</strong><br />
       <code>40266435D93DCC5A08178034F78DC7554AEBB77D9BEDDB9A6391E3AC6C272E9C</code>
     </td>
@@ -96,7 +96,7 @@ Release builds are signed only when a keystore is configured outside this repo, 
 2. Push a signed tag that matches the version name: `git tag -s v1.4.6-plus.2 -m "SMS2Email+ 1.4.6-plus.2" && git push fork v1.4.6-plus.2`.
 3. Approve the waiting run of the **Release** workflow.
 
-The workflow checks the version, runs the tests, signs the APK in the protected `Release` environment, refuses any APK not signed with the certificate above, signs `SHA256SUMS` with the PGP signing subkey, publishes the GitHub release with `SHA256SUMS`, `SHA256SUMS.asc` and a build attestation, and adds it to the [F-Droid repository](https://github.com/EternalBuilds/FDroid).
+The workflow checks the version, runs the tests, signs the APK in the protected `Release` environment, refuses any APK not signed with the certificate above, signs `SHA256SUMS` with the PGP signing subkey, publishes the GitHub release with `SHA256SUMS`, `SHA256SUMS.asc` and a build attestation, and adds it to the [F-Droid repository](https://github.com/EternalBuilds/fdroid).
 
 The PGP key expires on 2031-12-27. To extend it, or to revoke it if it is lost, then re-export `docs/sms2emailplus-release-key.asc`:
 

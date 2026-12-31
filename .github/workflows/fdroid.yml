@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Start the F-Droid repo workflow
         env:
-          # Fine-grained token with "Actions: read and write" on the org's FDroid repo only.
+          # Fine-grained token with "Actions: read and write" on the org's fdroid repo only.
           GH_TOKEN: ${{ secrets.FDROID_DISPATCH_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY_OWNER/FDroid" -f tag="$TAG"
+        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY_OWNER/fdroid" -f tag="$TAG"

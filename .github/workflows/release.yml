@@ -163,7 +163,7 @@ jobs:
             echo
             echo "### Install"
             echo
-            echo "Download \`$NAME\` below, or add the [EternalBuilds F-Droid repository](https://github.com/EternalBuilds/FDroid). It needs Android 10 or later and installs next to the original SMS2Email app."
+            echo "Download \`$NAME\` below, or add the [EternalBuilds F-Droid repository](https://github.com/EternalBuilds/fdroid). It needs Android 10 or later and installs next to the original SMS2Email app."
             echo
             echo "### Verify"
             echo
@@ -187,7 +187,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FDROID_DISPATCH_TOKEN }}
           TAG: ${{ github.ref_name }}
-        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY_OWNER/FDroid" -f tag="$TAG"
+        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY_OWNER/fdroid" -f tag="$TAG"
 
       - name: Remove the keystore
         if: always()
