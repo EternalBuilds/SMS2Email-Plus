@@ -1462,6 +1462,8 @@ private fun simSummary(inputs: List<SimInput>, availableSims: List<AvailableSim>
 @Composable
 private fun SenderPage(senderKey: String, onBack: () -> Unit) {
   val vm: SenderViewModel = viewModel { SenderViewModel(settings, createSavedStateHandle(), senderKey) }
+  ShowMessages(vm)
+  val test by vm.test.collectAsStateWithLifecycle()
   val state = vm.state.collectAsStateWithLifecycle().value ?: return
   val account = state.account
   // No forward uses this account any more.
@@ -1485,6 +1487,17 @@ private fun SenderPage(senderKey: String, onBack: () -> Unit) {
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = pageBackground()),
         )
+      },
+      bottomBar = {
+        // The shared bottom bar, as on the forward page. An account has no Remove: it goes when
+        // no forward uses it.
+        BottomActions {
+          SecondaryAction(
+              label = if (test.connecting) "Testing…" else "Test connection",
+              onClick = vm::testConnection,
+              enabled = sample.smtpPassword.isNotEmpty() && !test.busy,
+          )
+        }
       },
       containerColor = pageBackground(),
   ) { padding ->

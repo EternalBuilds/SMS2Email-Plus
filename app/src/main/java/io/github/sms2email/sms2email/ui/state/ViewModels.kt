@@ -225,10 +225,24 @@ class SenderViewModel(
     private val settings: SettingsRepository,
     private val saved: SavedStateHandle,
     initialKey: String,
-) : ViewModel() {
+) : MessageViewModel() {
   data class UiState(val account: SenderAccount?)
 
   private val key: StateFlow<String> = saved.getStateFlow(KEY, initialKey)
+
+  private val _test = MutableStateFlow(TestState())
+  val test: StateFlow<TestState> = _test.asStateFlow()
+
+  /** Signs in with the account as saved, the same way every forward that uses it does. */
+  fun testConnection() {
+    val sample = state.value?.account?.sample ?: return
+    _test.value = TestState(connecting = true)
+    viewModelScope.launch {
+      val result = runCatching { settings.testConnection(sample) }
+      _test.value = TestState()
+      show(result.fold({ connectedTo(sample) }, { it.connectionFailed() }))
+    }
+  }
 
   /** Null while loading; the account is null once no forward uses it any more. */
   val state: StateFlow<UiState?> =
