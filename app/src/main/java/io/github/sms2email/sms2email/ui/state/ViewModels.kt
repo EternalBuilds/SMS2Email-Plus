@@ -28,6 +28,8 @@ import io.github.sms2email.sms2email.preferences.LogSettings
 import io.github.sms2email.sms2email.preferences.SenderAccount
 import io.github.sms2email.sms2email.preferences.senderAccounts
 import io.github.sms2email.sms2email.preferences.senderKey
+import io.github.eternalbuilds.kit.ui.MessageTone
+import io.github.eternalbuilds.kit.ui.ToneMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -61,12 +63,17 @@ private fun <T> kotlinx.coroutines.flow.Flow<T>.stateIn(vm: ViewModel, initial: 
  * screen shows it as a Snackbar, then calls [messageShown].
  */
 abstract class MessageViewModel : ViewModel() {
-  private val _message = MutableStateFlow<String?>(null)
-  val message: StateFlow<String?> = _message.asStateFlow()
+  private val _message = MutableStateFlow<ToneMessage?>(null)
+  val message: StateFlow<ToneMessage?> = _message.asStateFlow()
 
-  protected fun show(message: String) {
-    _message.value = message
+  /** [tone] puts a tick or an error mark before the text. */
+  protected fun show(message: String, tone: MessageTone = MessageTone.INFO) {
+    _message.value = ToneMessage(message, tone)
   }
+
+  /** A tick and [ok]'s text when [result] worked, otherwise an error mark and [failed]'s. */
+  protected fun <T> showResult(result: Result<T>, ok: (T) -> String, failed: (Throwable) -> String) =
+      result.fold({ show(ok(it), MessageTone.OK) }, { show(failed(it), MessageTone.ERROR) })
 
   fun messageShown() {
     _message.value = null
@@ -166,7 +173,7 @@ class ForwardViewModel(private val settings: SettingsRepository, private val id:
     viewModelScope.launch {
       val result = runCatching { settings.sendTest(forward) }
       _test.value = TestState()
-      show(result.fold({ "Test sent to ${forward.emailTo}" }, { it.sendingFailed() }))
+      showResult(result, { "Test sent to ${forward.emailTo}" }, { it.sendingFailed() })
     }
   }
 
@@ -176,7 +183,7 @@ class ForwardViewModel(private val settings: SettingsRepository, private val id:
     viewModelScope.launch {
       val result = runCatching { settings.testConnection(forward) }
       _test.value = TestState()
-      show(result.fold({ connectedTo(forward) }, { it.connectionFailed() }))
+      showResult(result, { connectedTo(forward) }, { it.connectionFailed() })
     }
   }
 }
@@ -202,7 +209,7 @@ class AddForwardViewModel(private val settings: SettingsRepository) : MessageVie
     viewModelScope.launch {
       val result = runCatching { settings.sendTest(forward) }
       _test.value = TestState()
-      show(result.fold({ "Test sent to ${forward.emailTo}" }, { it.sendingFailed() }))
+      showResult(result, { "Test sent to ${forward.emailTo}" }, { it.sendingFailed() })
     }
   }
 
@@ -212,7 +219,7 @@ class AddForwardViewModel(private val settings: SettingsRepository) : MessageVie
     viewModelScope.launch {
       val result = runCatching { settings.testConnection(sender) }
       _test.value = TestState()
-      show(result.fold({ connectedTo(sender) }, { it.connectionFailed() }))
+      showResult(result, { connectedTo(sender) }, { it.connectionFailed() })
     }
   }
 }
@@ -240,7 +247,7 @@ class SenderViewModel(
     viewModelScope.launch {
       val result = runCatching { settings.testConnection(sample) }
       _test.value = TestState()
-      show(result.fold({ connectedTo(sample) }, { it.connectionFailed() }))
+      showResult(result, { connectedTo(sample) }, { it.connectionFailed() })
     }
   }
 
@@ -353,7 +360,18 @@ class MessageLogViewModel(private val settings: SettingsRepository) : MessageVie
       val result = runCatching { settings.resend(ids, options) }
       _resending.value = false
       clearSelection()
-      show(result.fold({ it.describe() }, { it.sendingFailed() }))
+      result.fold(
+          { summary ->
+            val tone =
+                when {
+                  summary.failedSms > 0 -> MessageTone.ERROR
+                  summary.sms == 0 || summary.noTarget == summary.sms -> MessageTone.INFO
+                  else -> MessageTone.OK
+                }
+            show(summary.describe(), tone)
+          },
+          { show(it.sendingFailed(), MessageTone.ERROR) },
+      )
     }
   }
 
@@ -425,7 +443,7 @@ class BackupViewModel(private val settings: SettingsRepository) : MessageViewMod
     }
     viewModelScope.launch {
       val ok = runCatching { settings.writeFile(uri, text.await()) }.isSuccess
-      show(if (ok) "Backup saved" else "Could not save the backup")
+      if (ok) show("Backup saved", MessageTone.OK) else show("Could not save the backup", MessageTone.ERROR)
     }
   }
 

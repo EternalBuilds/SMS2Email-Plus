@@ -100,14 +100,14 @@ class ViewModelsTest {
     val vm = ForwardViewModel(repo, "a")
     watch(vm.state)
     vm.sendTest()
-    assertEquals("Test sent to mum@x.com", vm.message.value)
+    assertEquals("Test sent to mum@x.com", vm.message.value?.message)
     assertFalse(vm.test.value.sending)
     vm.messageShown()
-    assertNull(vm.message.value)
+    assertNull(vm.message.value?.message)
 
     repo.sendFailure = "no network"
     vm.sendTest()
-    assertEquals("Sending failed: no network", vm.message.value)
+    assertEquals("Sending failed: no network", vm.message.value?.message)
   }
 
   @Test
@@ -116,7 +116,8 @@ class ViewModelsTest {
     val vm = ForwardViewModel(repo, "a")
     watch(vm.state)
     vm.testConnection()
-    assertEquals("Connected to ${forward("a").smtpHost}", vm.message.value)
+    assertEquals("Connected to ${forward("a").smtpHost}", vm.message.value?.message)
+    assertEquals(io.github.eternalbuilds.kit.ui.MessageTone.OK, vm.message.value?.tone)
     assertEquals(listOf("a"), repo.connectionsTested.map { it.id })
     assertTrue(repo.testsSent.isEmpty())
     assertFalse(vm.test.value.busy)
@@ -124,7 +125,8 @@ class ViewModelsTest {
 
     repo.sendFailure = "535 bad password"
     vm.testConnection()
-    assertEquals("Connection failed: 535 bad password", vm.message.value)
+    assertEquals("Connection failed: 535 bad password", vm.message.value?.message)
+    assertEquals(io.github.eternalbuilds.kit.ui.MessageTone.ERROR, vm.message.value?.tone)
   }
 
   @Test
@@ -132,7 +134,7 @@ class ViewModelsTest {
     val repo = FakeSettingsRepository()
     val vm = AddForwardViewModel(repo)
     vm.testConnection(forward("new"))
-    assertEquals("Connected to ${forward("new").smtpHost}", vm.message.value)
+    assertEquals("Connected to ${forward("new").smtpHost}", vm.message.value?.message)
     assertTrue(repo.config.value.emails.isEmpty())
   }
 
@@ -178,7 +180,7 @@ class ViewModelsTest {
     assertEquals(5, repo.config.value.backup.keepCount)
     vm.backUpNow()
     assertEquals(1, repo.backupsRun)
-    assertEquals("Backing up…", vm.message.value)
+    assertEquals("Backing up…", vm.message.value?.message)
   }
 
   @Test
@@ -188,7 +190,7 @@ class ViewModelsTest {
     watch(vm.config)
     vm.prepareExport("password1", false)
     vm.saveExport(null)
-    assertNull(vm.message.value)
+    assertNull(vm.message.value?.message)
   }
 
   @Test
