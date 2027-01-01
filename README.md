@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/readme-icon.png" alt="SMS2Email+ icon" width="128" />
   <h1>SMS2Email+</h1>
-  <p><strong>Forwards the SMS your phone receives to email, even when the app is closed, with SMS filtering and optional PGP encryption.</strong></p>
+  <p><strong>Forwards the SMS your phone receives to email, even when the app is closed, with an SMS log, SMS filtering and optional PGP encryption.</strong></p>
   <p>
     <a href="https://github.com/EternalBuilds/SMS2Email-Plus/releases/latest"><img src="https://img.shields.io/github/v/release/EternalBuilds/SMS2Email-Plus?style=for-the-badge&logo=github&label=release" alt="Latest release" /></a>
     <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 10+" />
@@ -12,25 +12,34 @@
 > [!NOTE]
 > **Credit:** SMS2Email+ is an independent fork of [SMS2Email](https://github.com/SMS2Email/SMS2Email) by [34j](https://github.com/34j) and its contributors. The original app, including SMS forwarding and email sending, is their work, and all credit for it goes to them. SMS2Email+ is not affiliated with or endorsed by the SMS2Email maintainers. Please report problems with SMS2Email+ [here](https://github.com/EternalBuilds/SMS2Email-Plus/issues), not upstream.
 
-## What’s new
+## What’s new in 2.0.0
 
-- **Brand-new UI:** set up a forward in three short steps, send it to one or more addresses, and see at a glance where your SMS go.
+- **SMS log (optional):** keep failed, skipped or sent SMS on the phone, encrypted, for as many days as you like. Search and filter them, and resend them to any forwards, with or without their filters, from the app or the failure notification. Failed SMS on the home page can be marked as read.
+- **Email title and body:** write each forward's own, with the sender, the SMS, the date and time, the SIM, the carrier, the forward and the phone's name, and see a preview. Save it for one forward or all of them.
+- **Test connection:** check that a forward or an account can sign in to its mail server, without sending anything.
+- **Safer connections:** TLS 1.3 only, and no encryption only for a mail server on your home network.
+
+## Features
+
+- **Simple setup:** set up a forward in three short steps, send it to one or more addresses, and see at a glance where your SMS go.
 - **PGP encryption:** optionally sign and encrypt every forwarded SMS with a PGP app on your phone, such as OpenKeychain.
 - **SMS filtering:** choose for each forward which SMS it sends, by sender, message text and SIM, with Include and Exclude rules and a built-in tester.
-- **Backup & restore:** export all settings to a file, optionally password protected, import them on another phone, and keep automatic daily, weekly or monthly backups in a folder you choose.
-- **Email title and body:** write each forward's own, with the sender, the SMS, the date and time, the SIM, the carrier, the forward and the phone's name, and see a preview. Save it for one forward or all of them.
-- **SMS log (optional):** keep failed, skipped or sent SMS on the phone, encrypted, for as many days as you like, and resend them to any forwards, with or without their filters, from the app or the failure notification.
+- **Backup & restore:** export all settings, and optionally the SMS log, to a file, optionally password protected, import them on another phone, and keep automatic daily, weekly or monthly backups in a folder you choose.
 
 <p align="center">
-  <img src="metadata/en-US/images/phoneScreenshots/1_home_light.png" alt="Home with two forwards" width="12%" />
-  <img src="metadata/en-US/images/phoneScreenshots/2_step1_new.png" alt="Add forward: send from" width="12%" />
-  <img src="metadata/en-US/images/phoneScreenshots/3_step3.png" alt="Add forward: options" width="12%" />
-  <img src="metadata/en-US/images/phoneScreenshots/4_filters.png" alt="SMS filters" width="12%" />
-  <img src="metadata/en-US/images/phoneScreenshots/5_forward_keys.png" alt="A forward with PGP encryption" width="12%" />
-  <img src="metadata/en-US/images/phoneScreenshots/6_home_dark.png" alt="Home in dark mode" width="12%" />
-  <img src="metadata/en-US/images/phoneScreenshots/7_backup.png" alt="Backup and restore" width="12%" />
-  <img src="metadata/en-US/images/phoneScreenshots/8_about.png" alt="Settings with the About section" width="12%" />
+  <img src="metadata/en-US/images/phoneScreenshots/01_home_light.png" alt="Home with two forwards" width="18%" />
+  <img src="metadata/en-US/images/phoneScreenshots/02_sms_log.png" alt="The SMS log with failed, skipped and sent SMS" width="18%" />
+  <img src="metadata/en-US/images/phoneScreenshots/03_title_and_body.png" alt="A forward's email title and body, with a preview" width="18%" />
+  <img src="metadata/en-US/images/phoneScreenshots/04_add_forward_send_from.png" alt="Add forward: send from" width="18%" />
+  <img src="metadata/en-US/images/phoneScreenshots/05_add_forward_options.png" alt="Add forward: options" width="18%" />
+  <br />
+  <img src="metadata/en-US/images/phoneScreenshots/06_forward_with_pgp.png" alt="A forward with PGP encryption" width="18%" />
+  <img src="metadata/en-US/images/phoneScreenshots/07_filters.png" alt="SMS filters" width="18%" />
+  <img src="metadata/en-US/images/phoneScreenshots/08_backup.png" alt="Backup and restore" width="18%" />
+  <img src="metadata/en-US/images/phoneScreenshots/09_settings.png" alt="Settings with the About section" width="18%" />
+  <img src="metadata/en-US/images/phoneScreenshots/10_home_dark.png" alt="Home in dark mode" width="18%" />
 </p>
+<!-- Keep this list the same as metadata/en-US/images/phoneScreenshots, which F-Droid shows. -->
 
 ## Download
 

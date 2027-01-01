@@ -2,6 +2,7 @@ package io.github.sms2email.sms2email.ui
 
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,6 +60,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
+import io.github.eternalbuilds.kit.ui.Footer
+import io.github.eternalbuilds.kit.ui.formatShortDateTime
 import io.github.eternalbuilds.kit.ui.AboutSection
 import io.github.eternalbuilds.kit.ui.Banner
 import io.github.eternalbuilds.kit.ui.BannerTone
@@ -138,12 +141,11 @@ internal fun SettingsPage(onOpenBackup: () -> Unit, onOpenLogSettings: () -> Uni
   }
 }
 
-private val STATUS_TIME = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.ENGLISH)
-
 /** "Last backup 29 Dec, 11:14 PM · OK", and whether it failed; null before the first one. */
-private fun lastBackupText(b: BackupSettings): Pair<String, Boolean>? {
+private fun lastBackupText(context: Context, b: BackupSettings): Pair<String, Boolean>? {
   if (b.lastRunAt == 0L) return null
-  val time = STATUS_TIME.format(Instant.ofEpochMilli(b.lastRunAt).atZone(ZoneId.systemDefault()))
+  // The kit's short form, the same in every EternalBuilds app.
+  val time = formatShortDateTime(context, LocalDateTime.ofInstant(Instant.ofEpochMilli(b.lastRunAt), ZoneId.systemDefault()))
   return if (b.lastOk) "Last backup $time · OK" to false
   else "Last backup $time · Failed: ${b.lastMessage}" to true
 }
@@ -192,6 +194,7 @@ internal fun BackupPage(onOpenSetup: () -> Unit, onBack: () -> Unit) {
           trailingContent = { Chevron() },
       )
     }
+    Footer("Adds to or replaces your forwards and settings.")
 
     SectionHeader("Automatic backup")
     SectionCard {
@@ -201,7 +204,7 @@ internal fun BackupPage(onOpenSetup: () -> Unit, onBack: () -> Unit) {
           leadingContent = { Icon(Icons.Outlined.Schedule, contentDescription = null) },
           headlineContent = { Text("Automatic backup") },
           supportingContent = {
-            val last = lastBackupText(backup)
+            val last = lastBackupText(LocalContext.current, backup)
             val text = last?.first ?: if (backup.enabled) "No backup yet" else "Off"
             if (last?.second == true) ErrorText(text) else Text(text)
           },
@@ -505,8 +508,9 @@ private fun ImportPreviewDialog(
           if (replacesForwards) "your $currentCount current ${if (currentCount == 1) "forward" else "forwards"}" else null,
           if (replacesBackup) "your automatic backup settings" else null,
       )
+  val context = LocalContext.current
   val made =
-      runCatching { STATUS_TIME.format(Instant.parse(contents.createdAt).atZone(ZoneId.systemDefault())) }.getOrNull()
+      runCatching { formatShortDateTime(context, LocalDateTime.ofInstant(Instant.parse(contents.createdAt), ZoneId.systemDefault())) }.getOrNull()
   val n = contents.forwards.size
   ModernDialog(
       icon = Icons.Outlined.FileDownload,
