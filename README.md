@@ -96,7 +96,7 @@ Release builds are signed only when a keystore is configured outside this repo, 
 <summary><strong>Making a release</strong> (maintainers)</summary>
 
 1. Set `versionCode` and `versionName` in `app/build.gradle.kts` and write the highlights to `metadata/en-US/changelogs/<versionCode>.txt`. Commit both to `main`.
-2. Push a signed tag that matches the version name: `git tag -s v1.4.6-plus.2 -m "SMS2Email+ 1.4.6-plus.2" && git push fork v1.4.6-plus.2`.
+2. Push a signed tag that matches the version name: `git tag -s v2.0.0 -m "SMS2Email+ 2.0.0" && git push fork v2.0.0`.
 3. Approve the waiting run of the **Release** workflow.
 
 The workflow checks the version, runs the tests, signs the APK in the protected `Release` environment, refuses any APK not signed with the certificate above, signs `SHA256SUMS` with the PGP signing subkey, publishes the GitHub release with `SHA256SUMS`, `SHA256SUMS.asc` and a build attestation, and adds it to the [F-Droid repository](https://github.com/EternalBuilds/fdroid).

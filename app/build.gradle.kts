@@ -30,9 +30,10 @@ android {
     // Android 10+: APK Signature Scheme v3 (signing key rotation) and TLS 1.3 by default.
     minSdk = 29
     targetSdk = 37
-    // Upstream versionCode x 100 + fork release, so 6301 = upstream 1.4.6 (63), plus.1.
-    versionCode = 6306
-    versionName = "1.4.6-plus.6"
+    // From 2.0.0 on, major x 10000 + minor x 100 + patch, so 2.0.0 is 20000. Releases before it
+    // were 1.4.6-plus.N with versionCode 6300 + N, all lower, so updates still install.
+    versionCode = 20000
+    versionName = "2.0.0"
     base.archivesName = "SMS2Email-Plus-v" + versionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

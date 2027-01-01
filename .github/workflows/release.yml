@@ -3,7 +3,7 @@
 #   1. Set versionCode and versionName in app/build.gradle.kts and write
 #      metadata/en-US/changelogs/<versionCode>.txt (the release highlights).
 #   2. Commit, then push a tag that matches the version name:
-#        git tag v1.4.6-plus.2 && git push fork v1.4.6-plus.2
+#        git tag -s v2.0.0 -m "SMS2Email+ 2.0.0" && git push fork v2.0.0
 #   3. Approve the run in the "Release" environment.
 #
 # The workflow checks the version, runs the tests, signs the APK with the release key,
@@ -155,10 +155,9 @@ jobs:
           CODE: ${{ needs.check.outputs.code }}
           NAME: ${{ steps.apk.outputs.name }}
         run: |
-          UPSTREAM=${VERSION%%-plus*}
           FP=$(echo "$CERT_SHA256" | tr a-f A-F | sed 's/../&:/g; s/:$//')
           {
-            echo "SMS2Email+ $VERSION, based on [SMS2Email](https://github.com/SMS2Email/SMS2Email) $UPSTREAM."
+            echo "SMS2Email+ $VERSION, a fork of [SMS2Email](https://github.com/SMS2Email/SMS2Email)."
             echo
             echo "### What's new"
             echo
