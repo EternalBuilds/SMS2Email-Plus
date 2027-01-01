@@ -12,7 +12,9 @@
 > [!NOTE]
 > **Credit:** SMS2Email+ is an independent fork of [SMS2Email](https://github.com/SMS2Email/SMS2Email) by [34j](https://github.com/34j) and its contributors. The original app, including SMS forwarding and email sending, is their work, and all credit for it goes to them. SMS2Email+ is not affiliated with or endorsed by the SMS2Email maintainers. Please report problems with SMS2Email+ [here](https://github.com/EternalBuilds/SMS2Email-Plus/issues), not upstream.
 
-## What’s new in 2.0.0
+## What’s new in 2.0.1
+
+2.0.1 makes small fixes to 2.0.0, which brought:
 
 - **SMS log (optional):** keep failed, skipped or sent SMS on the phone, encrypted, for as many days as you like. Search and filter them, and resend them to any forwards, with or without their filters, from the app or the failure notification. Failed SMS on the home page can be marked as read.
 - **Email title and body:** write each forward's own, with the sender, the SMS, the date and time, the SIM, the carrier, the forward and the phone's name, and see a preview. Save it for one forward or all of them.
@@ -105,7 +107,7 @@ Release builds are signed only when a keystore is configured outside this repo, 
 <summary><strong>Making a release</strong> (maintainers)</summary>
 
 1. Set `versionCode` and `versionName` in `app/build.gradle.kts` and write the highlights to `metadata/en-US/changelogs/<versionCode>.txt`. Commit both to `main`.
-2. Push a signed tag that matches the version name: `git tag -s v2.0.0 -m "SMS2Email+ 2.0.0" && git push fork v2.0.0`.
+2. Push a signed tag that matches the version name: `git tag -s v2.0.1 -m "SMS2Email+ 2.0.1" && git push fork v2.0.1`.
 3. Approve the waiting run of the **Release** workflow.
 
 The workflow checks the version, runs the tests, signs the APK in the protected `Release` environment, refuses any APK not signed with the certificate above, signs `SHA256SUMS` with the PGP signing subkey, publishes the GitHub release with `SHA256SUMS`, `SHA256SUMS.asc` and a build attestation, and adds it to the [F-Droid repository](https://github.com/EternalBuilds/fdroid).

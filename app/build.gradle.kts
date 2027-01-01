@@ -32,8 +32,8 @@ android {
     targetSdk = 37
     // From 2.0.0 on, major x 10000 + minor x 100 + patch, so 2.0.0 is 20000. Releases before it
     // were 1.4.6-plus.N with versionCode 6300 + N, all lower, so updates still install.
-    versionCode = 20000
-    versionName = "2.0.0"
+    versionCode = 20001
+    versionName = "2.0.1"
     base.archivesName = "SMS2Email-Plus-v" + versionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
