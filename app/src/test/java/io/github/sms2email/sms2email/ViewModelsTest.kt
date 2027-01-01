@@ -111,6 +111,32 @@ class ViewModelsTest {
   }
 
   @Test
+  fun forwardReportsAConnectionTest() = runTest {
+    val repo = FakeSettingsRepository(AppConfig(listOf(forward("a"))))
+    val vm = ForwardViewModel(repo, "a")
+    watch(vm.state)
+    vm.testConnection()
+    assertEquals("Connected to ${forward("a").smtpHost}", vm.message.value)
+    assertEquals(listOf("a"), repo.connectionsTested.map { it.id })
+    assertTrue(repo.testsSent.isEmpty())
+    assertFalse(vm.test.value.busy)
+    vm.messageShown()
+
+    repo.sendFailure = "535 bad password"
+    vm.testConnection()
+    assertEquals("Connection failed: 535 bad password", vm.message.value)
+  }
+
+  @Test
+  fun addForwardTestsTheSendFromAccount() = runTest {
+    val repo = FakeSettingsRepository()
+    val vm = AddForwardViewModel(repo)
+    vm.testConnection(forward("new"))
+    assertEquals("Connected to ${forward("new").smtpHost}", vm.message.value)
+    assertTrue(repo.config.value.emails.isEmpty())
+  }
+
+  @Test
   fun addForwardSavesItTurnedOn() = runTest {
     val repo = FakeSettingsRepository()
     val vm = AddForwardViewModel(repo)

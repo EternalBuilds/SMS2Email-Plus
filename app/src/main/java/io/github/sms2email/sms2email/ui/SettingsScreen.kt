@@ -150,6 +150,8 @@ import io.github.eternalbuilds.kit.ui.cardBackground
 import io.github.eternalbuilds.kit.ui.pageBackground
 import io.github.eternalbuilds.kit.ui.transparentListItem
 import io.github.eternalbuilds.kit.ui.BottomActions
+import io.github.eternalbuilds.kit.ui.SecondaryAction
+import io.github.eternalbuilds.kit.ui.SecondaryActionPair
 import io.github.eternalbuilds.kit.ui.ConfirmDialog
 
 // ---------------------------------------------------------------------------------------------
@@ -607,18 +609,29 @@ private fun AddForwardFlow(
         }
       },
       secondary =
-          if (step == 3) {
-            {
-              // Lets the user try the forward before saving it.
-              FilledTonalButton(
-                  onClick = { vm.sendTest(draft) },
-                  enabled = !test.sending && draft.isConfigured(),
-                  modifier = Modifier.fillMaxWidth().height(52.dp),
-              ) {
-                Text(if (test.sending) "Sending…" else "Send a test SMS")
+          when (step) {
+            // Checks the Send from account signs in, before going on.
+            1 -> {
+              {
+                SecondaryAction(
+                    label = if (test.connecting) "Testing…" else "Test connection",
+                    onClick = { senderEmail?.let(vm::testConnection) },
+                    enabled = senderEmail != null && !test.busy,
+                )
               }
             }
-          } else null,
+            // Lets the user try the forward before saving it.
+            3 -> {
+              {
+                SecondaryAction(
+                    label = if (test.sending) "Sending…" else "Send test SMS",
+                    onClick = { vm.sendTest(draft) },
+                    enabled = !test.busy && draft.isConfigured(),
+                )
+              }
+            }
+            else -> null
+          },
   ) {
     when (step) {
       1 -> {
@@ -1150,14 +1163,16 @@ private fun ForwardPage(
       },
       bottomBar = {
         // The shared bottom bar: the page's button, then a red Remove under it.
+        // The shared bottom bar: the two checks side by side, then a red Remove under them.
         BottomActions(removeLabel = "Remove forward", onRemove = { confirmRemove = true }) {
-          FilledTonalButton(
-              onClick = vm::sendTest,
-              enabled = email.isConfigured() && !test.sending,
-              modifier = Modifier.fillMaxWidth().height(52.dp),
-          ) {
-            Text(if (test.sending) "Sending…" else "Send a test SMS")
-          }
+          SecondaryActionPair(
+              first = if (test.connecting) "Testing…" else "Test connection",
+              onFirst = vm::testConnection,
+              firstEnabled = email.isConfigured() && !test.busy,
+              second = if (test.sending) "Sending…" else "Send test SMS",
+              onSecond = vm::sendTest,
+              secondEnabled = email.isConfigured() && !test.busy,
+          )
         }
       },
       containerColor = pageBackground(),

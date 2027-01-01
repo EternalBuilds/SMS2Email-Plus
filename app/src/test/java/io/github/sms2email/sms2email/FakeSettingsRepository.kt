@@ -55,6 +55,13 @@ class FakeSettingsRepository(initial: AppConfig = AppConfig()) : SettingsReposit
     testsSent += forward
   }
 
+  val connectionsTested = mutableListOf<EmailPreference>()
+
+  override suspend fun testConnection(forward: EmailPreference) {
+    sendFailure?.let { throw IllegalStateException(it) }
+    connectionsTested += forward
+  }
+
   override suspend fun updateBackupSettings(transform: (BackupSettings) -> BackupSettings) =
       config.update { it.copy(backup = transform(it.backup)) }
 

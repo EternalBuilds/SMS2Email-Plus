@@ -125,8 +125,18 @@ class HomeViewModel(private val settings: SettingsRepository) : ViewModel() {
   }
 }
 
-/** Whether a test is being sent, so its button can show "Sending…". */
-data class TestState(val sending: Boolean = false)
+/**
+ * Whether a test SMS is being sent or the connection tested, so the buttons can show "Sending…"
+ * or "Testing…". Only one runs at a time.
+ */
+data class TestState(val sending: Boolean = false, val connecting: Boolean = false) {
+  val busy: Boolean
+    get() = sending || connecting
+}
+
+private fun connectedTo(forward: EmailPreference) = "Connected to ${forward.smtpHost}"
+
+private fun Throwable.connectionFailed() = "Connection failed: ${message ?: javaClass.simpleName}"
 
 class ForwardViewModel(private val settings: SettingsRepository, private val id: String) :
     MessageViewModel() {
@@ -159,6 +169,16 @@ class ForwardViewModel(private val settings: SettingsRepository, private val id:
       show(result.fold({ "Test sent to ${forward.emailTo}" }, { it.sendingFailed() }))
     }
   }
+
+  fun testConnection() {
+    val forward = state.value?.forward ?: return
+    _test.value = TestState(connecting = true)
+    viewModelScope.launch {
+      val result = runCatching { settings.testConnection(forward) }
+      _test.value = TestState()
+      show(result.fold({ connectedTo(forward) }, { it.connectionFailed() }))
+    }
+  }
 }
 
 class AddForwardViewModel(private val settings: SettingsRepository) : MessageViewModel() {
@@ -183,6 +203,16 @@ class AddForwardViewModel(private val settings: SettingsRepository) : MessageVie
       val result = runCatching { settings.sendTest(forward) }
       _test.value = TestState()
       show(result.fold({ "Test sent to ${forward.emailTo}" }, { it.sendingFailed() }))
+    }
+  }
+
+  /** Lets the user check the Send from account on step 1, before going on. */
+  fun testConnection(sender: EmailPreference) {
+    _test.value = TestState(connecting = true)
+    viewModelScope.launch {
+      val result = runCatching { settings.testConnection(sender) }
+      _test.value = TestState()
+      show(result.fold({ connectedTo(sender) }, { it.connectionFailed() }))
     }
   }
 }

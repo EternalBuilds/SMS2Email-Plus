@@ -18,14 +18,7 @@ suspend fun sendEmail(context: Context, event: SmsEvent, email: EmailPreference)
       // Throws before connecting when an account without encryption points off the home network.
       val properties = smtpProperties(email.smtpHost, email.smtpPort, email.encryptionMode)
 
-      val session =
-          Session.getInstance(
-              properties,
-              object : Authenticator() {
-                override fun getPasswordAuthentication() =
-                    PasswordAuthentication(email.smtpUser, email.smtpPassword)
-              },
-          )
+      val session = smtpSession(properties, email)
       val message: Message = MimeMessage(session)
       message.setFrom(InternetAddress(email.fromEmail))
       message.setRecipients(
@@ -42,6 +35,29 @@ suspend fun sendEmail(context: Context, event: SmsEvent, email: EmailPreference)
       }
       Transport.send(message)
     }
+
+/**
+ * Connects to the account's mail server and signs in, with the same security as sending, then
+ * disconnects. Nothing is sent. Throws with the server's reason when it fails.
+ */
+suspend fun testConnection(email: EmailPreference) =
+    withContext(Dispatchers.IO) {
+      val session = smtpSession(smtpProperties(email.smtpHost, email.smtpPort, email.encryptionMode), email)
+      val transport = session.getTransport("smtp")
+      try {
+        transport.connect(email.smtpHost, email.smtpPort, email.smtpUser, email.smtpPassword)
+      } finally {
+        transport.close()
+      }
+    }
+
+private fun smtpSession(properties: java.util.Properties, email: EmailPreference): Session =
+    Session.getInstance(
+        properties,
+        object : Authenticator() {
+          override fun getPasswordAuthentication() = PasswordAuthentication(email.smtpUser, email.smtpPassword)
+        },
+    )
 
 private suspend fun encryptForEmail(
     context: Context,

@@ -76,6 +76,9 @@ interface SettingsRepository {
   /** Sends a test SMS through [forward]. Throws when sending fails. */
   suspend fun sendTest(forward: EmailPreference)
 
+  /** Signs in to the forward's mail server without sending anything. */
+  suspend fun testConnection(forward: EmailPreference)
+
   /** Changes the automatic backup settings and schedules the next run to match. */
   suspend fun updateBackupSettings(transform: (BackupSettings) -> BackupSettings)
 
@@ -140,6 +143,9 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
 
   override suspend fun sendTest(forward: EmailPreference) =
       sendEmail(context, SmsEvent.create("[TEST]", "This is a test SMS."), forward)
+
+  override suspend fun testConnection(forward: EmailPreference) =
+      io.github.sms2email.sms2email.send.testConnection(forward)
 
   // Backups.
 

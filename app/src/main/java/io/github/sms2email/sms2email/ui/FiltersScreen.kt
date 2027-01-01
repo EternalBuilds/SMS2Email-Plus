@@ -103,6 +103,7 @@ import io.github.eternalbuilds.kit.ui.SectionCard
 import io.github.eternalbuilds.kit.ui.pageBackground
 import io.github.eternalbuilds.kit.ui.transparentListItem
 import io.github.eternalbuilds.kit.ui.BottomActions
+import io.github.eternalbuilds.kit.ui.SecondaryAction
 import io.github.eternalbuilds.kit.ui.ConfirmDialog
 
 // ---------------------------------------------------------------------------------------------
@@ -237,21 +238,7 @@ internal fun FiltersPage(
               colors = TopAppBarDefaults.topAppBarColors(containerColor = pageBackground()),
           )
         },
-        bottomBar = {
-          Column(
-              modifier =
-                  Modifier.fillMaxWidth()
-                      .navigationBarsPadding()
-                      .padding(horizontal = 16.dp, vertical = 12.dp),
-          ) {
-            FilledTonalButton(
-                onClick = { testing = true },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) {
-              Text("Test a message")
-            }
-          }
-        },
+        bottomBar = { BottomActions { SecondaryAction("Test a message", onClick = { testing = true }) } },
         containerColor = pageBackground(),
     ) { padding ->
       Column(
