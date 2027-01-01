@@ -27,7 +27,7 @@ import kotlinx.coroutines.coroutineScope
 suspend fun sendSms(context: Context, event: SmsEvent): Int {
   val appContext = context.applicationContext
   val config = getConfig(appContext)
-  val results = deliver(appContext, event, config.emails.filter { it.enabled && it.isConfigured() }, applyFilters = true)
+  val results = deliver(appContext, event, config.emails.filter { it.enabled && it.isConfigured() }, applyFilters = true, allForwards = config.emails)
   val entry = LoggedSms.from(event, results)
   val logged = runCatching { saveToLog(appContext, entry, config.log) }.isSuccess && config.log.keeps(entry.state)
   val attempted = results.count { it.outcome != Outcome.SKIPPED }
@@ -36,7 +36,7 @@ suspend fun sendSms(context: Context, event: SmsEvent): Int {
   if (attempted == 0 && results.isNotEmpty()) return 0
   // "Forward 2", by its place on the home page, the same as in the SMS log.
   val failedOn =
-      results.filter { it.outcome == Outcome.FAILED }.map { r -> "Forward ${config.emails.indexOfFirst { it.id == r.forwardId } + 1}" }
+      results.filter { it.outcome == Outcome.FAILED }.map { forwardName(config.emails, it.forwardId) }
   notifySmsForwarding(appContext, event, failedOn, results.size, canResend = logged && entry.state == Outcome.FAILED)
   return successful
 }
@@ -50,6 +50,8 @@ suspend fun deliver(
     event: SmsEvent,
     forwards: List<EmailPreference>,
     applyFilters: Boolean,
+    // Every forward, so {forward} names each by its place on the home page.
+    allForwards: List<EmailPreference> = forwards,
     now: () -> Long = System::currentTimeMillis,
 ): List<ForwardResult> = coroutineScope {
   forwards
@@ -60,7 +62,7 @@ suspend fun deliver(
           if (skipped != null) {
             ForwardResult(forward.id, label, Outcome.SKIPPED, skipped, now())
           } else {
-            runCatching { sendEmail(context, event, forward) }
+            runCatching { sendEmail(context, event, forward, forwardName(allForwards, forward.id)) }
                 .fold(
                     { ForwardResult(forward.id, label, Outcome.SENT, "", now()) },
                     { ForwardResult(forward.id, label, Outcome.FAILED, it.message ?: it.javaClass.simpleName, now()) })
@@ -69,6 +71,10 @@ suspend fun deliver(
       }
       .awaitAll()
 }
+
+/** "Forward 2", by its place among [all] on the home page. */
+fun forwardName(all: List<EmailPreference>, id: String): String =
+    "Forward ${all.indexOfFirst { it.id == id }.let { if (it < 0) all.size + 1 else it + 1 }}"
 
 /** Why [forward] wouldn't take [event], or null when it would. */
 fun skipReason(forward: EmailPreference, event: SmsEvent): String? {
@@ -97,7 +103,7 @@ suspend fun resend(context: Context, ids: Collection<String>, options: ResendOpt
       summary += ResendSummary(sms = 1, noTarget = 1)
       continue
     }
-    val results = deliver(appContext, entry.toEvent(), targets, options.applyFilters)
+    val results = deliver(appContext, entry.toEvent(), targets, options.applyFilters, allForwards = config.emails)
     val updated = entry.copy(results = mergeResults(entry.results, results), resentAt = System.currentTimeMillis())
     saveToLog(appContext, updated, config.log)
     summary += ResendSummary(sms = 1, failedSms = if (results.any { it.outcome == Outcome.FAILED }) 1 else 0)

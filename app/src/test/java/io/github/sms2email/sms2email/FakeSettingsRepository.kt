@@ -45,6 +45,9 @@ class FakeSettingsRepository(initial: AppConfig = AppConfig()) : SettingsReposit
   override suspend fun removeForward(id: String) =
       config.update { c -> c.copy(emails = c.emails.filter { it.id != id }) }
 
+  override suspend fun setFormatForAll(format: io.github.sms2email.sms2email.send.EmailFormat) =
+      config.update { c -> c.copy(emails = c.emails.map { it.copy(format = format.normalized()) }) }
+
   override suspend fun updateAccount(senderKey: String, transform: (EmailPreference) -> EmailPreference) =
       config.update { c ->
         c.copy(emails = c.emails.map { if (it.senderKey() == senderKey) transform(it) else it })

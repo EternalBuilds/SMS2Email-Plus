@@ -1,11 +1,8 @@
 package io.github.sms2email.sms2email
 
-import io.github.sms2email.sms2email.preferences.SimInput
-import io.github.sms2email.sms2email.send.ENCRYPTED_SUBJECT
-import io.github.sms2email.sms2email.send.SmsEvent
+import io.github.sms2email.sms2email.send.DEFAULT_PGP_TITLE
 import io.github.sms2email.sms2email.send.pgpMimeMultipart
 import io.github.sms2email.sms2email.send.secretMimeEntity
-import io.github.sms2email.sms2email.send.secretText
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Properties
@@ -19,40 +16,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PgpMimeTest {
-  private val event =
-      SmsEvent.create("+49 170 1234567", "Your code is 482913. Grüße", slotIndex = 0)
-  private val inputs = listOf(SimInput("sim-1", slotIndex = 0, subscriptionId = 41, label = "Work"))
-
-  @Test
-  fun encryptedTextCarriesSenderTimeSimAndSms() {
-    val text = secretText(event, inputs)
-
-    assertTrue(text.startsWith("From: +49 170 1234567\nReceived: "))
-    assertTrue(text.contains("\nSIM: Work\n\n"))
-    assertTrue(text.endsWith("Your code is 482913. Grüße"))
-  }
-
-  @Test
-  fun simFallsBackToSlotNumberWithoutALabel() {
-    assertTrue(secretText(event, emptyList()).contains("\nSIM: SIM 1\n"))
-    assertFalse(secretText(SmsEvent.create("+1", "x"), emptyList()).contains("SIM:"))
-  }
+  private val body = "Received: 01 Jan 2027 03:27:00 PM IST\nSIM: SIM 1\n\nYour code is 482913. Grüße"
 
   @Test
   fun secretEntityIsTextWithProtectedSubject() {
-    val part = MimeMessage(null, ByteArrayInputStream(secretMimeEntity(event, inputs)))
+    val part = MimeMessage(null, ByteArrayInputStream(secretMimeEntity("SMS from +49 170 1234567", body)))
 
     assertTrue(part.contentType.contains("protected-headers=\"v1\""))
     assertEquals("SMS from +49 170 1234567", MimeUtility.decodeText(part.getHeader("Subject")[0]))
     // MIME text uses CRLF line endings.
-    assertEquals(secretText(event, inputs), (part.content as String).replace("\r\n", "\n"))
+    assertEquals(body, (part.content as String).replace("\r\n", "\n"))
   }
 
   @Test
   fun emailIsPgpMimeWithOnlyCiphertextOutside() {
     val armored = "-----BEGIN PGP MESSAGE-----\n\nhQEMA...\n-----END PGP MESSAGE-----\n"
     val message = MimeMessage(Session.getInstance(Properties()))
-    message.subject = ENCRYPTED_SUBJECT
+    message.subject = DEFAULT_PGP_TITLE
     message.setContent(pgpMimeMultipart(armored))
     message.saveChanges()
     val raw = ByteArrayOutputStream().also { message.writeTo(it) }.toString("UTF-8")

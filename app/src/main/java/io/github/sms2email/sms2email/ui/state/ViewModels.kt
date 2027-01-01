@@ -29,6 +29,8 @@ import io.github.sms2email.sms2email.preferences.SenderAccount
 import io.github.sms2email.sms2email.preferences.senderAccounts
 import io.github.sms2email.sms2email.preferences.senderKey
 import io.github.eternalbuilds.kit.ui.MessageTone
+import io.github.sms2email.sms2email.send.EmailFormat
+import io.github.sms2email.sms2email.send.forwardName
 import io.github.eternalbuilds.kit.ui.ToneMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -147,12 +149,20 @@ private fun Throwable.connectionFailed() = "Connection failed: ${message ?: java
 
 class ForwardViewModel(private val settings: SettingsRepository, private val id: String) :
     MessageViewModel() {
-  data class UiState(val forward: EmailPreference?, val senders: List<SenderAccount>)
+  /** [forwardName] is "Forward 2", by its place on the home page; [forwardCount] counts all. */
+  data class UiState(
+      val forward: EmailPreference?,
+      val senders: List<SenderAccount>,
+      val forwardName: String = "",
+      val forwardCount: Int = 0,
+  )
 
   /** The forward is null once it was removed. */
   val state: StateFlow<UiState?> =
       settings.config
-          .map { c -> UiState(c.emails.firstOrNull { it.id == id }, senderAccounts(c.emails)) }
+          .map { c ->
+            UiState(c.emails.firstOrNull { it.id == id }, senderAccounts(c.emails), forwardName(c.emails, id), c.emails.size)
+          }
           .stateIn(this, null)
 
   private val _test = MutableStateFlow(TestState())
@@ -174,6 +184,14 @@ class ForwardViewModel(private val settings: SettingsRepository, private val id:
       val result = runCatching { settings.sendTest(forward) }
       _test.value = TestState()
       showResult(result, { "Test sent to ${forward.emailTo}" }, { it.sendingFailed() })
+    }
+  }
+
+  /** Every forward, this one included, gets [format]. */
+  fun setFormatForAll(format: EmailFormat) {
+    viewModelScope.launch {
+      settings.setFormatForAll(format)
+      show("Title and body saved for all forwards", MessageTone.OK)
     }
   }
 
@@ -210,6 +228,14 @@ class AddForwardViewModel(private val settings: SettingsRepository) : MessageVie
       val result = runCatching { settings.sendTest(forward) }
       _test.value = TestState()
       showResult(result, { "Test sent to ${forward.emailTo}" }, { it.sendingFailed() })
+    }
+  }
+
+  /** The forwards already saved get [format]; the screen gives it to the one being added. */
+  fun setFormatForAll(format: EmailFormat) {
+    viewModelScope.launch {
+      settings.setFormatForAll(format)
+      show("Title and body saved for all forwards", MessageTone.OK)
     }
   }
 

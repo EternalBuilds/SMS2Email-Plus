@@ -1,5 +1,6 @@
 package io.github.sms2email.sms2email.preferences
 
+import io.github.sms2email.sms2email.send.EmailFormat
 import android.content.Context
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
@@ -230,6 +231,7 @@ internal fun EmailProto.toModel() =
                 include = includeRulesList.map { it.toModel() },
                 exclude = excludeRulesList.map { it.toModel() },
             ),
+        format = EmailFormat(titleTemplate, pgpTitleTemplate, bodyTemplate),
     )
 
 internal fun EmailPreference.toProto() =
@@ -250,6 +252,9 @@ internal fun EmailPreference.toProto() =
         .setPgpProvider(pgpProvider)
         .addAllIncludeRules(filters.include.map { it.toProto() })
         .addAllExcludeRules(filters.exclude.map { it.toProto() })
+        .setTitleTemplate(format.normalized().title)
+        .setPgpTitleTemplate(format.normalized().pgpTitle)
+        .setBodyTemplate(format.normalized().body)
         .build()
 
 /** Splits a stored or typed list of addresses on commas, semicolons and whitespace. */

@@ -104,6 +104,12 @@ message EmailPreference {
   // of them; an SMS matching any exclude rule is skipped, and exclude wins.
   repeated FilterRule include_rules = 17;
   repeated FilterRule exclude_rules = 18;
+  // The email's title and body with variables such as {sender} (see send/EmailFormat.kt).
+  // Empty means the default. title_template is also the title shown after decrypting;
+  // pgp_title_template is the title anyone sees on an encrypted email.
+  string title_template = 19;
+  string pgp_title_template = 20;
+  string body_template = 21;
 }
 
 enum FilterMatchType {

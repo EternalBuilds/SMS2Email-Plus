@@ -132,6 +132,7 @@ import io.github.sms2email.sms2email.send.OpenPgpResult
 import io.github.sms2email.sms2email.send.SmsEvent
 import io.github.sms2email.sms2email.send.findOpenPgpProviders
 import io.github.sms2email.sms2email.send.formatKeyId
+import io.github.sms2email.sms2email.send.EmailFormat
 import io.github.sms2email.sms2email.send.secretMimeEntity
 import io.github.sms2email.sms2email.send.selectRecipientKeys
 import io.github.sms2email.sms2email.send.selectSigningKey
@@ -739,6 +740,10 @@ private fun AddForwardFlow(
             isPhonePermissionGranted = isPhonePermissionGranted,
             onRequestPhonePermission = onRequestPhonePermission,
             simsAsChecklist = true,
+            // Not saved yet: it will be the next one on the home page.
+            forwardName = "Forward ${forwards.size + 1}",
+            otherForwards = forwards.size,
+            onSetFormatForAll = vm::setFormatForAll,
         )
       }
     }
@@ -1220,6 +1225,9 @@ private fun ForwardPage(
           isPhonePermissionGranted = isPhonePermissionGranted,
           onRequestPhonePermission = onRequestPhonePermission,
           simsAsChecklist = false,
+          forwardName = state.forwardName,
+          otherForwards = state.forwardCount - 1,
+          onSetFormatForAll = vm::setFormatForAll,
       )
     }
   }
@@ -1281,11 +1289,43 @@ private fun OptionsSections(
     isPhonePermissionGranted: Boolean,
     onRequestPhonePermission: () -> Unit,
     simsAsChecklist: Boolean,
+    /** What {forward} stands for, such as "Forward 2". */
+    forwardName: String,
+    /** How many other forwards "Save for all forwards" changes. */
+    otherForwards: Int,
+    onSetFormatForAll: (EmailFormat) -> Unit,
 ) {
   var showPgpInfo by rememberSaveable { mutableStateOf(false) }
   var showSims by rememberSaveable { mutableStateOf(false) }
   var showFilters by rememberSaveable { mutableStateOf(false) }
+  var showFormat by rememberSaveable { mutableStateOf(false) }
   val pgpOn = email.pgpMode == PgpMode.PGP_MODE_SIGN_AND_ENCRYPT
+
+  SectionHeader("Email")
+  SectionCard {
+    ListItem(
+        modifier = Modifier.clickable { showFormat = true },
+        colors = transparentListItem(),
+        headlineContent = { Text("Title and body") },
+        supportingContent = { Text(formatSummary(email.format), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        trailingContent = { Chevron() },
+    )
+  }
+  if (showFormat) {
+    EmailFormatPage(
+        format = email.format,
+        encrypted = pgpOn,
+        forwardName = forwardName,
+        inputs = email.inputs,
+        otherForwards = otherForwards,
+        onSave = { f -> onUpdate { it.copy(format = f) } },
+        onSaveForAll = { f ->
+          onUpdate { it.copy(format = f) }
+          onSetFormatForAll(f)
+        },
+        onClose = { showFormat = false },
+    )
+  }
 
   SectionHeader("Privacy")
   SectionCard {
@@ -1696,8 +1736,7 @@ private fun ColumnScope.PgpRows(
                       signAndEncrypt(
                           context,
                           provider,
-                          secretMimeEntity(
-                              SmsEvent.create("[TEST]", "Encryption check"), target.inputs),
+                          secretMimeEntity("SMS from [TEST]", "Encryption check"),
                           target.pgpKeyIds,
                           target.pgpSignKeyId,
                           previous,
@@ -1854,7 +1893,7 @@ private fun ColumnScope.PgpRows(
       RowDivider()
       ListItem(
           colors = transparentListItem(),
-          headlineContent = { Text("Check that signing and encryption work") },
+          headlineContent = { Text("Test signing and encryption") },
           trailingContent = { TextButton(onClick = { attempt(OpenPgpStep.CHECK) }) { Text("Check") } },
       )
     }

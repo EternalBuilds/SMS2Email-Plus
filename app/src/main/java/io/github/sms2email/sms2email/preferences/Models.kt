@@ -1,5 +1,6 @@
 package io.github.sms2email.sms2email.preferences
 
+import io.github.sms2email.sms2email.send.EmailFormat
 import io.github.sms2email.sms2email.PgpMode
 import io.github.sms2email.sms2email.SmtpEncryptionMode
 
@@ -33,6 +34,7 @@ data class EmailPreference(
     /** Package name of the OpenPGP app that holds the keys and does the encryption. */
     val pgpProvider: String = "",
     val filters: MessageFilters = MessageFilters(),
+    val format: EmailFormat = EmailFormat(),
 ) {
   fun isConfigured() =
       smtpHost.isNotBlank() &&

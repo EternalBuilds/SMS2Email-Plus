@@ -43,6 +43,9 @@ import io.github.sms2email.sms2email.preferences.updateBackup
 import io.github.sms2email.sms2email.preferences.updateEmail
 import io.github.sms2email.sms2email.preferences.updateEmails
 import io.github.sms2email.sms2email.send.SmsEvent
+import io.github.sms2email.sms2email.send.EmailFormat
+import io.github.sms2email.sms2email.send.forwardName
+import kotlinx.coroutines.flow.first
 import io.github.sms2email.sms2email.send.sendEmail
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +75,9 @@ interface SettingsRepository {
 
   /** Changes every forward that sends from the account [senderKey]. */
   suspend fun updateAccount(senderKey: String, transform: (EmailPreference) -> EmailPreference)
+
+  /** Gives every forward the same email title and body. */
+  suspend fun setFormatForAll(format: EmailFormat)
 
   /** Sends a test SMS through [forward]. Throws when sending fails. */
   suspend fun sendTest(forward: EmailPreference)
@@ -141,8 +147,16 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
   override suspend fun updateAccount(senderKey: String, transform: (EmailPreference) -> EmailPreference) =
       updateEmails(context, { it.senderKey() == senderKey }, transform)
 
+  override suspend fun setFormatForAll(format: EmailFormat) =
+      updateEmails(context, { true }) { it.copy(format = format.normalized()) }
+
   override suspend fun sendTest(forward: EmailPreference) =
-      sendEmail(context, SmsEvent.create("[TEST]", "This is a test SMS."), forward)
+      sendEmail(
+          context,
+          SmsEvent.create("[TEST]", "This is a test SMS."),
+          forward,
+          forwardName(config.first().emails, forward.id),
+      )
 
   override suspend fun testConnection(forward: EmailPreference) =
       io.github.sms2email.sms2email.send.testConnection(forward)

@@ -1,10 +1,6 @@
 package io.github.sms2email.sms2email.send
 
-import io.github.sms2email.sms2email.preferences.SimInput
 import java.io.ByteArrayOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import javax.activation.DataHandler
 import javax.mail.internet.ContentType
 import javax.mail.internet.MimeBodyPart
@@ -12,30 +8,16 @@ import javax.mail.internet.MimeMultipart
 import javax.mail.internet.MimeUtility
 import javax.mail.util.ByteArrayDataSource
 
-/** Outer subject of every encrypted email; the real details are only inside the ciphertext. */
-const val ENCRYPTED_SUBJECT = "SMS"
-
-/**
- * The text that gets encrypted: who sent the SMS, when, on which SIM, then the SMS itself.
- */
-fun secretText(event: SmsEvent, inputs: List<SimInput>): String = buildString {
-  append("From: ").append(event.sender).append('\n')
-  append("Received: ").append(formatTime(event.receivedAt)).append('\n')
-  simLabel(event, inputs)?.let { append("SIM: ").append(it).append('\n') }
-  append('\n')
-  append(event.body)
-}
-
 /**
  * The MIME entity that gets encrypted (RFC 3156 section 4). It carries the real subject as a
  * protected header, which Thunderbird shows after decrypting.
  */
-fun secretMimeEntity(event: SmsEvent, inputs: List<SimInput>): ByteArray {
+fun secretMimeEntity(subject: String, body: String): ByteArray {
   val part = UpdatableBodyPart()
-  part.setText(secretText(event, inputs), "UTF-8")
+  part.setText(body, "UTF-8")
   part.updateHeaders()
   part.setHeader("Content-Type", "text/plain; charset=UTF-8; protected-headers=\"v1\"")
-  part.setHeader("Subject", MimeUtility.encodeText("SMS from ${event.sender}", "UTF-8", null))
+  part.setHeader("Subject", MimeUtility.encodeText(subject, "UTF-8", null))
   return ByteArrayOutputStream().also { part.writeTo(it) }.toByteArray()
 }
 
@@ -83,19 +65,4 @@ private class PgpEncryptedMultipart : MimeMultipart("encrypted") {
 /** Exposes [MimeBodyPart.updateHeaders] so a standalone part gets its MIME headers. */
 private class UpdatableBodyPart : MimeBodyPart() {
   public override fun updateHeaders() = super.updateHeaders()
-}
-
-private fun formatTime(millis: Long): String =
-    SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date(millis))
-
-private fun simLabel(event: SmsEvent, inputs: List<SimInput>): String? {
-  val input =
-      inputs.firstOrNull { input ->
-        when {
-          event.slotIndex != null -> input.slotIndex == event.slotIndex
-          event.subscriptionId != null -> input.subscriptionId == event.subscriptionId
-          else -> false
-        }
-      }
-  return input?.label ?: event.slotIndex?.let { "SIM ${it + 1}" }
 }

@@ -1,5 +1,6 @@
 package io.github.sms2email.sms2email.backup
 
+import io.github.sms2email.sms2email.send.EmailFormat
 import io.github.sms2email.sms2email.PgpMode
 import io.github.sms2email.sms2email.SmtpEncryptionMode
 import io.github.sms2email.sms2email.preferences.BackupFrequency
@@ -263,6 +264,12 @@ private fun EmailPreference.toJson(withPassword: Boolean): JSONObject =
             JSONObject()
                 .put("include", JSONArray(filters.include.map { it.toJson() }))
                 .put("exclude", JSONArray(filters.exclude.map { it.toJson() })))
+        // Empty means the default, the same as in the settings.
+        .put(
+            "email",
+            format.normalized().let {
+              JSONObject().put("title", it.title).put("encryptedTitle", it.pgpTitle).put("body", it.body)
+            })
 
 private fun FilterRule.toJson(): JSONObject =
     JSONObject()
@@ -395,6 +402,11 @@ private fun parseForward(j: JSONObject): EmailPreference {
               include = objects(filters.optJSONArray("include")).map(::parseRule),
               exclude = objects(filters.optJSONArray("exclude")).map(::parseRule),
           ),
+      // Older backups have no "email": the defaults.
+      format =
+          (j.optJSONObject("email") ?: JSONObject()).let {
+            EmailFormat(it.optString("title"), it.optString("encryptedTitle"), it.optString("body")).normalized()
+          },
   )
 }
 

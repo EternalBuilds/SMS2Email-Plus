@@ -64,6 +64,16 @@ class BackupTest {
   }
 
   @Test
+  fun theEmailFormatIsBackedUpAndOlderBackupsGetTheDefault() {
+    val custom = forward.copy(format = io.github.sms2email.sms2email.send.EmailFormat("OTP from {sender}", "", "{message}"))
+    assertEquals(listOf(custom), plain(writeBackup(listOf(custom), "", true, "x")).forwards)
+    // A backup from before the format existed has no "email" part.
+    val old = JSONObject(writeBackup(listOf(forward), "", true, "x"))
+    old.getJSONObject("settings").getJSONArray("forwards").getJSONObject(0).remove("email")
+    assertEquals(io.github.sms2email.sms2email.send.EmailFormat(), plain(old.toString()).forwards.single().format)
+  }
+
+  @Test
   fun aPlainBackupLeavesAppPasswordsOutUnlessAskedTo() {
     val without = writeBackup(listOf(forward), "", false, "x")
     assertFalse(without.contains("abcd efgh"))
