@@ -170,7 +170,7 @@ internal fun EmailFormatPage(
           CardControls {
             if (encrypted) {
               Column {
-                FormatTextField(pgpTitle, { pgpTitle = it }, "Title anyone can see", singleLine = true) { focused = FormatField.PGP_TITLE }
+                FormatTextField(pgpTitle, { pgpTitle = it }, "Title before decrypting", singleLine = true) { focused = FormatField.PGP_TITLE }
                 Chips(FormatField.PGP_TITLE)
               }
             }
@@ -183,7 +183,7 @@ internal fun EmailFormatPage(
           }
         }
         if (encrypted) {
-          Footer("The email is encrypted, but its outside title isn't. Keep codes and names out of it.")
+          Footer("Anyone can read the title before decrypting, so keep codes out of it.")
         }
 
         SectionHeader("Body")
@@ -195,13 +195,6 @@ internal fun EmailFormatPage(
             }
           }
         }
-        if (unknown.isNotEmpty()) {
-          ErrorText(
-              "Unknown: " + unknown.joinToString(", ") { "{$it}" } + ". Use the chips to add a variable.",
-              Modifier.padding(start = 16.dp, end = 16.dp),
-          )
-        }
-        Footer("A line whose variables are all empty is left out, such as SIM when Android doesn't say which SIM.")
 
         SectionHeader("Preview")
         SectionCard {
@@ -212,7 +205,7 @@ internal fun EmailFormatPage(
             PreviewPart("Body", renderEmail(body.text, sample))
           }
         }
-        Footer("A made-up SMS, received now.")
+        Footer("An example SMS.")
 
         if (!edited.isDefault) {
           TextButton(
@@ -253,14 +246,20 @@ private fun FormatTextField(
     singleLine: Boolean,
     onFocus: () -> Unit,
 ) {
+  val unknown = unknownVariables(value.text)
   OutlinedTextField(
       value = value,
       onValueChange = onChange,
       label = { Text(label) },
       singleLine = singleLine,
       minLines = if (singleLine) 1 else 5,
+      isError = unknown.isNotEmpty(),
       modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() },
   )
+  // Under the field that has it, so it is seen while typing; Save stays off until it is fixed.
+  if (unknown.isNotEmpty()) {
+    ErrorText("Unknown: " + unknown.joinToString(", ") { "{$it}" } + ". Use the chips to add one.")
+  }
 }
 
 @Composable

@@ -44,8 +44,14 @@ const val DEFAULT_BODY = "Received: {date:dd MMM yyyy} {time:hh:mm:ss a zzz}\nSI
 /** Every variable, in the order the editor offers them. */
 val EMAIL_VARIABLES = listOf("sender", "message", "date", "time", "sim", "carrier", "forward", "phone")
 
-val DATE_FORMATS = listOf("dd MMM yyyy", "d MMM", "dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd", "EEE, d MMM")
-val TIME_FORMATS = listOf("hh:mm:ss a zzz", "hh:mm a", "HH:mm", "HH:mm:ss", "HH:mm z")
+val DATE_FORMATS =
+    listOf(
+        "dd MMM yyyy", "d MMM yyyy", "dd MMMM yyyy", "EEE, d MMM yyyy", "EEEE, d MMMM yyyy", "d MMM", "MMM d, yyyy",
+        "dd/MM/yyyy", "dd/MM/yy", "MM/dd/yyyy", "yyyy-MM-dd", "dd-MM-yyyy", "dd.MM.yyyy", "yyyyMMdd")
+val TIME_FORMATS =
+    listOf(
+        "hh:mm:ss a zzz", "hh:mm:ss a", "hh:mm a", "h:mm a", "HH:mm:ss", "HH:mm", "HH:mm z", "HH:mm:ss xxx", "HH:mm zzzz",
+        "HHmmss")
 
 /** What the variables stand for in one email. */
 data class EmailValues(
@@ -64,31 +70,18 @@ data class EmailValues(
     val locale: Locale = Locale.getDefault(),
 )
 
+/** What a variable reads when Android doesn't give its value. */
+const val NONE = "None"
+
 private val VARIABLE = Regex("""\{([a-zA-Z]+)(?::([^{}]*))?\}""")
 
 /**
- * Fills in [template]. A line whose variables all come out empty is left out, so "SIM: {sim}"
- * disappears when the SIM isn't known; a line without variables, blank ones included, is kept.
- * A variable the app doesn't know is kept as written, so a typo shows in the email.
+ * Fills in [template]. A value Android doesn't give, such as the SIM, reads "None", so the line
+ * still shows. A variable the app doesn't know is kept as written; the editor won't save it.
  */
 fun renderEmail(template: String, v: EmailValues): String =
-    template
-        .replace("\r\n", "\n")
-        .split('\n')
-        .mapNotNull { line ->
-          var anyVariable = false
-          var anyValue = false
-          val out =
-              VARIABLE.replace(line) { m ->
-                val value = valueOf(m.groupValues[1].lowercase(), m.groups[2]?.value, v) ?: return@replace m.value
-                anyVariable = true
-                if (value.isNotEmpty()) anyValue = true
-                // The lambda's result is used as it is, so a "$" in the SMS stays a "$".
-                value
-              }
-          if (anyVariable && !anyValue) null else out
-        }
-        .joinToString("\n")
+    // The lambda's result is used as it is, so a "$" or "{phone}" in the SMS stays as it is.
+    VARIABLE.replace(template.replace("\r\n", "\n")) { m -> valueOf(m.groupValues[1].lowercase(), m.groups[2]?.value, v) ?: m.value }
 
 /** Null for a name the app doesn't know. */
 private fun valueOf(name: String, format: String?, v: EmailValues): String? =
@@ -97,10 +90,10 @@ private fun valueOf(name: String, format: String?, v: EmailValues): String? =
       "message" -> v.message
       "date" -> formatInstant(v, format ?: DATE_FORMATS.first())
       "time" -> formatInstant(v, format ?: TIME_FORMATS.first())
-      "sim" -> v.sim.orEmpty()
-      "carrier" -> v.carrier.orEmpty()
+      "sim" -> v.sim ?: NONE
+      "carrier" -> v.carrier ?: NONE
       "forward" -> v.forward
-      "phone" -> v.phone
+      "phone" -> v.phone.ifBlank { NONE }
       else -> null
     }
 

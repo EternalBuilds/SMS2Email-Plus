@@ -36,6 +36,13 @@ internal fun rememberShowMessage(): (String) -> Unit {
   return remember(show) { { text -> show(ToneMessage(text, MessageTone.INFO)) } }
 }
 
+/** Returns a function that shows a result as a Snackbar, with a tick or an error mark. */
+@Composable
+internal fun rememberShowResult(): (String, MessageTone) -> Unit {
+  val show = rememberShowToneMessage()
+  return remember(show) { { text, tone -> show(ToneMessage(text, tone)) } }
+}
+
 @Composable
 private fun rememberShowToneMessage(): (ToneMessage) -> Unit {
   val host = LocalSnackbarHostState.current

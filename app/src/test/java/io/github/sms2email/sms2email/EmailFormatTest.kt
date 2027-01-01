@@ -39,11 +39,12 @@ class EmailFormatTest {
   }
 
   @Test
-  fun aLineWhoseVariablesAreAllEmptyIsLeftOut() {
-    val oneSim = values.copy(sim = null)
-    assertEquals("Received: 01 Jan 2027 03:27:05 PM IST\n\nOTP 482913 for \$50.\nDo not share.", renderEmail(DEFAULT_BODY, oneSim))
-    // A line with one value still shows.
-    assertEquals("SIM 2 ", renderEmail("{sim} {carrier}", values.copy(carrier = null)))
+  fun aValueAndroidDoesNotGiveReadsNone() {
+    val noSim = values.copy(sim = null, carrier = null)
+    assertEquals(
+        "Received: 01 Jan 2027 03:27:05 PM IST\nSIM: None\n\nOTP 482913 for \$50.\nDo not share.",
+        renderEmail(DEFAULT_BODY, noSim))
+    assertEquals("None None", renderEmail("{carrier} {phone}", noSim.copy(phone = "")))
   }
 
   @Test

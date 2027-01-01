@@ -117,9 +117,8 @@ internal fun SettingsPage(onOpenBackup: () -> Unit, onOpenLogSettings: () -> Uni
           modifier = Modifier.clickable(onClick = onOpenBackup),
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.Backup, contentDescription = null) },
-          headlineContent = {
-            Text("Backup & restore")
-          },
+          headlineContent = { Text("Backup & restore") },
+          supportingContent = { Text("Export, import, automatic backup") },
           trailingContent = { Chevron() },
       )
       RowDivider()
@@ -128,6 +127,7 @@ internal fun SettingsPage(onOpenBackup: () -> Unit, onOpenLogSettings: () -> Uni
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.History, contentDescription = null) },
           headlineContent = { Text("SMS log") },
+          supportingContent = { Text("Which SMS to keep, and how long") },
           trailingContent = { Chevron() },
       )
     }
@@ -176,6 +176,7 @@ internal fun BackupPage(onOpenSetup: () -> Unit, onBack: () -> Unit) {
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.FileUpload, contentDescription = null) },
           headlineContent = { Text("Export now") },
+          supportingContent = { Text("Save all settings to a file") },
           trailingContent = { Chevron() },
       )
     }
@@ -187,6 +188,7 @@ internal fun BackupPage(onOpenSetup: () -> Unit, onBack: () -> Unit) {
           colors = transparentListItem(),
           leadingContent = { Icon(Icons.Outlined.FileDownload, contentDescription = null) },
           headlineContent = { Text("Import from file") },
+          supportingContent = { Text("Restore from a backup file") },
           trailingContent = { Chevron() },
       )
     }

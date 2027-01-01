@@ -151,6 +151,7 @@ import io.github.eternalbuilds.kit.ui.cardBackground
 import io.github.eternalbuilds.kit.ui.pageBackground
 import io.github.eternalbuilds.kit.ui.transparentListItem
 import io.github.eternalbuilds.kit.ui.BottomActions
+import io.github.eternalbuilds.kit.ui.MessageTone
 import io.github.eternalbuilds.kit.ui.SecondaryAction
 import io.github.eternalbuilds.kit.ui.SecondaryActionPair
 import io.github.eternalbuilds.kit.ui.ConfirmDialog
@@ -713,9 +714,8 @@ private fun AddForwardFlow(
           ListItem(
               modifier = Modifier.clickable { sameAddress = false },
               colors = transparentListItem(),
-              headlineContent = {
-                Text("Other addresses")
-              },
+              headlineContent = { Text("Other addresses") },
+              supportingContent = { Text("Type one or more addresses") },
               trailingContent = { RadioButton(selected = !sameAddress, onClick = null) },
           )
           if (!sameAddress) {
@@ -1695,8 +1695,8 @@ private fun ColumnScope.PgpRows(
   val scope = rememberCoroutineScope()
   var providers by remember { mutableStateOf(findOpenPgpProviders(context)) }
   val currentEmail by rememberUpdatedState(email)
-  var status by remember { mutableStateOf<String?>(null) }
-  var statusIsError by remember { mutableStateOf(true) }
+  // Results show as a Snackbar, like every other test in the app.
+  val showResult = rememberShowResult()
   var pendingStep by remember { mutableStateOf<OpenPgpStep?>(null) }
   var choosingApp by remember { mutableStateOf(false) }
   lateinit var launcher: ActivityResultLauncher<IntentSenderRequest>
@@ -1712,7 +1712,6 @@ private fun ColumnScope.PgpRows(
   }
 
   fun attempt(step: OpenPgpStep, previous: Intent? = null) {
-    status = null
     scope.launch {
       val target = currentEmail
       val provider = target.pgpProvider
@@ -1742,15 +1741,11 @@ private fun ColumnScope.PgpRows(
                           previous,
                       ),
                   ) {
-                    status = "Signing and encryption work."
-                    statusIsError = false
+                    showResult("Signing and encryption work", MessageTone.OK)
                   }
             }
           }
-          .onFailure {
-            status = it.message
-            statusIsError = true
-          }
+          .onFailure { showResult(it.message ?: "Signing and encryption failed", MessageTone.ERROR) }
     }
   }
 
@@ -1761,8 +1756,7 @@ private fun ColumnScope.PgpRows(
         pendingStep = null
         val data = result.data
         if (result.resultCode != android.app.Activity.RESULT_OK || data == null) {
-          status = "Cancelled in the PGP app."
-          statusIsError = true
+          showResult("Cancelled in the PGP app", MessageTone.ERROR)
           return@rememberLauncherForActivityResult
         }
         attempt(step, data)
@@ -1894,17 +1888,9 @@ private fun ColumnScope.PgpRows(
       ListItem(
           colors = transparentListItem(),
           headlineContent = { Text("Test signing and encryption") },
-          trailingContent = { TextButton(onClick = { attempt(OpenPgpStep.CHECK) }) { Text("Check") } },
+          supportingContent = { Text("Nothing is sent") },
+          trailingContent = { TextButton(onClick = { attempt(OpenPgpStep.CHECK) }) { Text("Test") } },
       )
-    }
-    status?.let {
-      Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-        ResultBox(
-            ok = !statusIsError,
-            title = if (statusIsError) "Check failed" else "Check passed",
-            text = it,
-        )
-      }
     }
   }
 
@@ -1916,7 +1902,6 @@ private fun ColumnScope.PgpRows(
         selected = providers.firstOrNull { it.packageName == email.pgpProvider },
         onDismiss = { choosingApp = false },
         onSelect = { chosen ->
-          status = null
           onUpdate {
             if (it.pgpProvider == chosen.packageName) it
             // Key IDs belong to the app that holds the keys, so a new app means choosing again.
