@@ -88,10 +88,13 @@ import io.github.eternalbuilds.kit.ui.BannerTone
 import io.github.eternalbuilds.kit.ui.BottomActions
 import io.github.eternalbuilds.kit.ui.ChipChoice
 import io.github.eternalbuilds.kit.ui.ConfirmDialog
+import io.github.eternalbuilds.kit.ui.CardControls
 import io.github.eternalbuilds.kit.ui.CountField
+import io.github.eternalbuilds.kit.ui.visibleEdges
 import io.github.eternalbuilds.kit.ui.DateRangeChip
 import io.github.eternalbuilds.kit.ui.ErrorText
 import io.github.eternalbuilds.kit.ui.FilterChipRow
+import io.github.eternalbuilds.kit.ui.FilterChipWrapRow
 import io.github.eternalbuilds.kit.ui.ListGroupHeader
 import io.github.eternalbuilds.kit.ui.SelectableRow
 import io.github.eternalbuilds.kit.ui.Footer
@@ -374,8 +377,7 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onOpenS
             )
           }
         }
-        // The same space under it as the kit's chip row, so the count sits as in AudioRecords.
-        FlowRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChipWrapRow {
           for (option in listOf(null, Outcome.FAILED, Outcome.SKIPPED, Outcome.SENT)) {
             val count = if (option == null) narrowed.size else narrowed.count { it.state == option }
             FilterChip(
@@ -385,16 +387,12 @@ internal fun LogPage(onlyFailed: Boolean, onOpenEntry: (String) -> Unit, onOpenS
             )
           }
         }
-        // AudioRecords' count line has a size pill, which makes it taller; this padding gives the
-        // SMS log the same space above and below the count.
         ResultCount(
             when {
               state.entries.isEmpty() -> ""
               filter.isEmpty && filter.state == null -> "${state.entries.size} SMS"
               else -> "${shown.size} of ${state.entries.size}"
-            },
-            Modifier.padding(top = 10.dp, bottom = 14.dp),
-        )
+            })
       }
       if (shown.isEmpty()) {
         Footer(
@@ -781,9 +779,9 @@ internal fun LogSettingsPage(onBack: () -> Unit) {
     }
     SectionHeader("Keep for")
     SectionCard {
-      Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+      CardControls {
         val forever = log.keepDays == 0
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().visibleEdges()) {
           SegmentedButton(
               selected = !forever,
               onClick = { vm.change { it.copy(keepDays = days?.takeIf { d -> d in 1..MAX_LOG_DAYS } ?: DEFAULT_DAYS_SHOWN) } },
@@ -803,9 +801,8 @@ internal fun LogSettingsPage(onBack: () -> Unit) {
                 t.toIntOrNull()?.takeIf { it in 1..MAX_LOG_DAYS }?.let { n -> vm.change { it.copy(keepDays = n) } }
               },
               range = 1..MAX_LOG_DAYS,
-              isError = daysError,
+              error = if (daysError) "From 1 to $MAX_LOG_DAYS days." else null,
           )
-          if (daysError) ErrorText("From 1 to $MAX_LOG_DAYS days.")
         }
       }
     }

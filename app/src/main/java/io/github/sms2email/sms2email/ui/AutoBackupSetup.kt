@@ -76,6 +76,7 @@ import io.github.sms2email.sms2email.preferences.BackupSettings
 import io.github.eternalbuilds.kit.ui.Banner
 import io.github.eternalbuilds.kit.ui.BannerTone
 import io.github.eternalbuilds.kit.ui.Chevron
+import io.github.eternalbuilds.kit.ui.CardControls
 import io.github.eternalbuilds.kit.ui.CountField
 import io.github.eternalbuilds.kit.ui.ErrorLines
 import io.github.eternalbuilds.kit.ui.ErrorText
@@ -364,16 +365,14 @@ internal fun AutoBackupSetup(
 
       SectionHeader("Keep last")
       SectionCard {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        CardControls {
           CountField(
               text = keepText,
               onTextChange = { keepText = it },
               range = 1..MAX_BACKUP_KEEP,
               unit = if (keep == 1) "backup" else "backups",
-              isError = keepError != null,
+              error = keepError,
           )
-          // Only when there is an error, so the card stays evenly spaced around the field.
-          keepError?.let { ErrorText(it, Modifier.padding(top = 6.dp)) }
         }
       }
       Footer("Older automatic backups in the folder will be deleted. Other files won't be touched.")
