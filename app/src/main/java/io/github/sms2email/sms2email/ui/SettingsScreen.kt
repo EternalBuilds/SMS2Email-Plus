@@ -401,14 +401,17 @@ private fun HomePage(
         )
       }
       // Failed SMS wait in the message log until they are resent or removed.
-      if (state.log.failed > 0) {
+      // Only those since the user last marked them as read; the SMS log shows every one.
+      if (state.newFailed > 0) {
         Spacer(Modifier.height(10.dp))
         Banner(
             tone = BannerTone.WARN,
-            title = if (state.log.failed == 1) "1 SMS couldn't be forwarded" else "${state.log.failed} SMS couldn't be forwarded",
+            title = if (state.newFailed == 1) "1 SMS couldn't be forwarded" else "${state.newFailed} SMS couldn't be forwarded",
             text = "They're in the SMS log, ready to resend.",
             action = "View",
             onAction = { onOpenLog(true) },
+            secondaryAction = "Mark as read",
+            onSecondaryAction = vm::markFailedRead,
         )
       }
       if (isSmsPermissionGranted && !isNotificationPermissionGranted) {

@@ -17,6 +17,7 @@ import io.github.sms2email.sms2email.preferences.AppConfig
 import io.github.sms2email.sms2email.preferences.AvailableSim
 import io.github.sms2email.sms2email.preferences.BackupSettings
 import io.github.sms2email.sms2email.log.LogCounts
+import io.github.sms2email.sms2email.log.newFailed
 import io.github.sms2email.sms2email.log.LogFilter
 import io.github.sms2email.sms2email.log.LogSort
 import io.github.sms2email.sms2email.log.LoggedSms
@@ -113,12 +114,21 @@ data class HomeUiState(
     val senders: List<SenderAccount>,
     /** How many SMS the message log holds in each state. */
     val log: LogCounts = LogCounts(),
+    /** Failed SMS received since the user last marked them as read, for the home banner. */
+    val newFailed: Int = 0,
 )
 
 class HomeViewModel(private val settings: SettingsRepository) : ViewModel() {
   val state: StateFlow<HomeUiState?> =
-      combine(settings.config, settings.messageLog) { c, log -> HomeUiState(c, senderAccounts(c.emails), log.counts()) }
+      combine(settings.config, settings.messageLog, settings.homeReadAt) { c, log, readAt ->
+            HomeUiState(c, senderAccounts(c.emails), log.counts(), log.newFailed(readAt))
+          }
           .stateIn(this, null)
+
+  /** Hides the failed SMS banner until a new SMS fails; the SMS log keeps them all. */
+  fun markFailedRead() {
+    viewModelScope.launch { settings.markFailedReadOnHome() }
+  }
 
   private val _folderWritable = MutableStateFlow(true)
   /** Whether automatic backups can still write to their folder. */

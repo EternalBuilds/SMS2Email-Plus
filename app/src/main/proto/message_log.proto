@@ -9,6 +9,9 @@ option java_outer_classname = "MessageLogProto";
 // passwords; the rest is what the log page shows without decrypting everything.
 message MessageLogFile {
   repeated LoggedSmsProto entries = 1;
+  // When the user last marked the home page's failed SMS as read, in epoch milliseconds. The home
+  // page only counts failed SMS received after it; the SMS log still shows every one.
+  int64 home_read_at = 2;
 }
 
 enum ForwardOutcomeProto {

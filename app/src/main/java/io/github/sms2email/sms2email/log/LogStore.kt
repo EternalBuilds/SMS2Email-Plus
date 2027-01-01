@@ -91,7 +91,24 @@ private suspend fun edit(context: Context, transform: (List<LoggedSms>) -> List<
   context.applicationContext.messageLogStore.updateData { file ->
     // Entries that can't be decrypted are dropped here too: nothing can show or resend them.
     val entries = file.entriesList.mapNotNull { it.toModel() }
-    MessageLogFile.newBuilder().addAllEntries(transform(entries).map { it.toProto() }).build()
+    // toBuilder keeps the file's other fields, such as when the home page was marked as read.
+    file.toBuilder().clearEntries().addAllEntries(transform(entries).map { it.toProto() }).build()
+  }
+}
+
+/** When the home page's failed SMS were last marked as read; 0 before the first time. */
+fun homeReadAtFlow(context: Context): Flow<Long> = context.applicationContext.messageLogStore.data.map { it.homeReadAt }
+
+/**
+ * The home page stops counting the failed SMS received up to the newest failed one now in the
+ * log. Its own time is used, not the phone's clock, since an SMS's time can come from the network.
+ */
+suspend fun markFailedReadOnHome(context: Context) {
+  context.applicationContext.messageLogStore.updateData { file ->
+    val newest =
+        file.entriesList.mapNotNull { it.toModel() }.filter { it.state == Outcome.FAILED }.maxOfOrNull { it.receivedAt }
+            ?: return@updateData file
+    file.toBuilder().setHomeReadAt(maxOf(file.homeReadAt, newest)).build()
   }
 }
 

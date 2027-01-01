@@ -95,6 +95,25 @@ class ViewModelsTest {
   }
 
   @Test
+  fun markingAsReadHidesTheHomeBannerUntilANewSmsFails() = runTest {
+    fun failed(id: String, at: Long) =
+        io.github.sms2email.sms2email.log.LoggedSms(
+            id, "HDFCBK", "OTP", at,
+            results = listOf(io.github.sms2email.sms2email.log.ForwardResult("a", "mum@x.com", io.github.sms2email.sms2email.log.Outcome.FAILED, "535", at)))
+    val repo = FakeSettingsRepository(AppConfig(listOf(forward("a"))))
+    repo.messageLog.value = listOf(failed("one", 2_000))
+    val vm = HomeViewModel(repo)
+    val state = watch(vm.state)
+    assertEquals(1, state.value!!.newFailed)
+    vm.markFailedRead()
+    assertEquals(0, state.value!!.newFailed)
+    repo.messageLog.value = repo.messageLog.value + failed("two", 5_000)
+    assertEquals(1, state.value!!.newFailed)
+    // The SMS log still has both.
+    assertEquals(2, state.value!!.log.failed)
+  }
+
+  @Test
   fun forwardReportsATestSend() = runTest {
     val repo = FakeSettingsRepository(AppConfig(listOf(forward("a"))))
     val vm = ForwardViewModel(repo, "a")

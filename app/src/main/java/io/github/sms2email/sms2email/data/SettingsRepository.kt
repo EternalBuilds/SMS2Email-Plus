@@ -18,7 +18,9 @@ import io.github.sms2email.sms2email.log.ResendOptions
 import io.github.sms2email.sms2email.log.ResendSummary
 import io.github.sms2email.sms2email.log.clearLog as deleteLog
 import io.github.sms2email.sms2email.log.logEntries
+import io.github.sms2email.sms2email.log.homeReadAtFlow
 import io.github.sms2email.sms2email.log.logFlow
+import io.github.sms2email.sms2email.log.markFailedReadOnHome as markLogFailedRead
 import io.github.sms2email.sms2email.log.mergeIntoLog
 import io.github.sms2email.sms2email.log.pruneLog
 import io.github.sms2email.sms2email.log.removeFromLog as deleteFromLog
@@ -103,6 +105,12 @@ interface SettingsRepository {
 
   /** The message log, newest first. */
   val messageLog: Flow<List<LoggedSms>>
+
+  /** Failed SMS received up to this time are no longer counted on the home page. */
+  val homeReadAt: Flow<Long>
+
+  /** Stops the home page counting the failed SMS in the log now; the log keeps them. */
+  suspend fun markFailedReadOnHome()
 
   /** Sends logged SMS again with the current forwards; see [ResendOptions]. */
   suspend fun resend(ids: Collection<String>, options: ResendOptions): ResendSummary
@@ -198,6 +206,10 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
   }
 
   override val messageLog: Flow<List<LoggedSms>> = logFlow(this.context)
+
+  override val homeReadAt: Flow<Long> = homeReadAtFlow(this.context)
+
+  override suspend fun markFailedReadOnHome() = markLogFailedRead(context)
 
   override suspend fun resend(ids: Collection<String>, options: ResendOptions): ResendSummary =
       resendLogged(context, ids, options)

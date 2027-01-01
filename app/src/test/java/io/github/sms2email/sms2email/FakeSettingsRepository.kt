@@ -81,6 +81,13 @@ class FakeSettingsRepository(initial: AppConfig = AppConfig()) : SettingsReposit
       config.update { it.copy(log = transform(it.log)) }
 
   override val messageLog = MutableStateFlow<List<LoggedSms>>(emptyList())
+
+  override val homeReadAt = MutableStateFlow(0L)
+
+  override suspend fun markFailedReadOnHome() {
+    val newest = messageLog.value.filter { it.state == io.github.sms2email.sms2email.log.Outcome.FAILED }.maxOfOrNull { it.receivedAt } ?: return
+    homeReadAt.value = maxOf(homeReadAt.value, newest)
+  }
   val resends = mutableListOf<Pair<Collection<String>, ResendOptions>>()
 
   override suspend fun resend(ids: Collection<String>, options: ResendOptions): ResendSummary {

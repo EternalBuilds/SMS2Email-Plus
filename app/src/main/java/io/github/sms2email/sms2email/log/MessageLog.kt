@@ -207,6 +207,12 @@ data class LogCounts(val all: Int = 0, val sent: Int = 0, val skipped: Int = 0, 
       }
 }
 
+/**
+ * The failed SMS the home page tells about: those received after [readAt], when the user last
+ * marked them as read. A resend doesn't bring one back; it is the same SMS.
+ */
+fun List<LoggedSms>.newFailed(readAt: Long) = count { it.state == Outcome.FAILED && it.receivedAt > readAt }
+
 fun List<LoggedSms>.counts() =
     LogCounts(size, count { it.state == Outcome.SENT }, count { it.state == Outcome.SKIPPED }, count { it.state == Outcome.FAILED })
 

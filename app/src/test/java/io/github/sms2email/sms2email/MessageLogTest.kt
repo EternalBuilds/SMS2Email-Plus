@@ -10,6 +10,7 @@ import io.github.sms2email.sms2email.log.Outcome
 import io.github.sms2email.sms2email.log.ResendOptions
 import io.github.sms2email.sms2email.log.ResendSummary
 import io.github.sms2email.sms2email.log.counts
+import io.github.sms2email.sms2email.log.newFailed
 import io.github.sms2email.sms2email.log.expired
 import io.github.sms2email.sms2email.log.keeps
 import io.github.sms2email.sms2email.log.mergeResults
@@ -47,6 +48,21 @@ class MessageLogTest {
 
   private fun sms(id: String, vararg results: ForwardResult, receivedAt: Long = 1_000) =
       LoggedSms(id, "HDFCBK", "Your OTP is 123456", receivedAt, results = results.toList())
+
+  @Test
+  fun `the home page counts only failed SMS received after they were marked as read`() {
+    val log =
+        listOf(
+            sms("old", result("f1", Outcome.FAILED), receivedAt = 1_000),
+            sms("new", result("f1", Outcome.FAILED), receivedAt = 3_000),
+            sms("sent", result("f1", Outcome.SENT), receivedAt = 4_000),
+        )
+    assertEquals(2, log.newFailed(0))
+    assertEquals(1, log.newFailed(1_000))
+    assertEquals(0, log.newFailed(3_000))
+    // The log itself still counts every failed SMS.
+    assertEquals(2, log.counts().failed)
+  }
 
   @Test
   fun `an SMS is failed if any forward failed, then sent, then skipped`() {
